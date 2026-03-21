@@ -271,6 +271,11 @@ if (OSL_BUILD_SHADERS)
     add_subdirectory (src/shaders)
 endif ()
 
+option (OSL_BUILD_OTL_CORE "Build OTL_Core manifest runner (MarketLab bridge)" ON)
+if (OSL_BUILD_OTL_CORE)
+    add_subdirectory (src/otl_core)
+endif ()
+
 option (INSTALL_DOCS "Install documentation" ON)
 if (INSTALL_DOCS)
     add_subdirectory (src/doc)

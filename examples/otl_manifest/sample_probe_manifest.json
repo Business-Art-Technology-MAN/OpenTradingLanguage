@@ -1,0 +1,20 @@
+{
+  "strategy_name": "probe_test",
+  "version": "1",
+  "global_variables": {},
+  "execution_order": ["feed", "sh", "p"],
+  "nodes": [],
+  "graph_edges": [],
+  "getattribute_bindings": [],
+  "socket_checks": [],
+  "data_sources": {"feed": "data/market_sample.csv"},
+  "probe_targets": [
+    {
+      "probe_node_id": "p",
+      "upstream_node_id": "sh",
+      "source_socket": "out",
+      "sink_socket": "in",
+      "log": true
+    }
+  ]
+}
