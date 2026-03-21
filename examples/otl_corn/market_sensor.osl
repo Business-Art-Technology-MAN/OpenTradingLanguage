@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// OTL market sensor boilerplate: GA userdata + regime friction probe.
+//
+// Compile (from repo root; one -I argv for stdosl.h):
+//   oslc -Isrc/shaders examples/otl_corn/market_sensor.osl -o examples/otl_corn/market_sensor.oso
+//
+// Run with teststrategy: --backtest-csv ... -param:shadername market_sensor
+
+#include "stdosl.h"
+#include "otl_ga.h"
+
+multivector
+lift_market(float price_tick, float vol_ln, float oi_ln)
+{
+    return multivector(0, price_tick, 0, 0, vol_ln, 0, oi_ln, 0);
+}
+
+strategy market_sensor(output float dbg = 0.0)
+{
+    float price_tick = 0, vol = 0, oi = 0, ma10 = 0;
+    getattribute("otl_price_tick", price_tick);
+    getattribute("otl_volume", vol);
+    getattribute("otl_open_interest", oi);
+    getattribute("otl_price_ma10", ma10);
+
+    multivector prev_state;
+    getattribute("otl_prev_mv", prev_state);
+
+    float vln = log(1.0 + max(vol, 0.0));
+    float oln = log(1.0 + max(oi, 0.0));
+    multivector cur = lift_market(price_tick, vln, oln);
+
+    multivector R;
+    getattribute("otl_rotor", R);
+
+    float energy   = get_manifold_volume(cur);
+    float friction = get_market_friction(prev_state, cur);
+
+    printf(
+        "OTL market_sensor index=%d energy=%g friction=%g otl_rotor_dot=%g\n",
+        index, energy, friction, dot(R, R));
+
+    if (friction > 1.2)
+        printf("Regime shift WARNING: friction=%g (threshold 1.2)\n", friction);
+
+    dbg = energy;
+}

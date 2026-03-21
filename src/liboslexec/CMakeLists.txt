@@ -115,6 +115,7 @@ set (lib_src
           context.cpp instance.cpp
           loadshader.cpp master.cpp
           opcolor.cpp opfmt.cpp opmatrix.cpp opmessage.cpp
+          runtimeops.cpp
           opnoise.cpp
           opspline.cpp opstring.cpp optexture.cpp
           oslexec.cpp
@@ -195,6 +196,7 @@ if (USE_LLVM_BITCODE)
 
     set (rs_dependent_ops_srcs
          opmatrix.cpp opfmt.cpp optexture.cpp pointcloud.cpp opclosure.cpp
+         runtimeops.cpp
          )
     # Achieve the effect of absorbing osl_llvm_compiled_ops by adding its 
     # sources to rs_dependent_ops_srcs which avoids having to do it at runtime.
@@ -215,6 +217,7 @@ if (USE_LLVM_BITCODE)
             ${CMAKE_SOURCE_DIR}/src/liboslexec/opspline.cpp
             ${CMAKE_SOURCE_DIR}/src/liboslexec/opcolor.cpp
             ${CMAKE_SOURCE_DIR}/src/liboslexec/opmatrix.cpp
+            ${CMAKE_SOURCE_DIR}/src/liboslexec/runtimeops.cpp
             ${CMAKE_SOURCE_DIR}/src/liboslexec/optexture.cpp
             ${CMAKE_SOURCE_DIR}/src/liboslexec/pointcloud.cpp
             ${CMAKE_SOURCE_DIR}/src/liboslexec/opclosure.cpp

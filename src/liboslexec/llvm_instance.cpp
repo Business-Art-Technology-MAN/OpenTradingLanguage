@@ -271,6 +271,7 @@ BackendLLVM::llvm_type_sg()
     sg_types.push_back(ll.type_int());    // raytype
     sg_types.push_back(ll.type_int());    // flipHandedness
     sg_types.push_back(ll.type_int());    // backfacing
+    sg_types.push_back(ll.type_float());  // spread (OTL market context)
 
     return m_llvm_type_sg = ll.type_struct(sg_types, "ShaderGlobals");
 }
@@ -682,6 +683,7 @@ BackendLLVM::build_offsets_of_ShaderGlobals(
     offset_by_index.push_back(offsetof(ShaderGlobals, raytype));
     offset_by_index.push_back(offsetof(ShaderGlobals, flipHandedness));
     offset_by_index.push_back(offsetof(ShaderGlobals, backfacing));
+    offset_by_index.push_back(offsetof(ShaderGlobals, spread));
 }
 
 

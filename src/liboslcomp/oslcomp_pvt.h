@@ -168,9 +168,18 @@ public:
     /// Has a shader already been defined?
     bool shader_is_defined() const { return (bool)m_shader; }
 
-    /// Define the shader we're compiling with the given AST root.
+    /// Define the shader / strategy we're compiling with the given AST root.
     ///
-    void shader(ASTNode::ref s) { m_shader = s; }
+    void shader(ASTNode::ref s);
+
+    /// Lexical entry keyword for the current declaration (`shader`, `strategy`, …).
+    void set_pending_entry_keyword(ustring name) { m_pending_entry_keyword = name; }
+
+    /// Human-readable unit for diagnostics after the first entry is committed.
+    const char* entry_unit_name() const;
+
+    /// Human-readable unit for diagnostics while parsing the entry declaration.
+    const char* pending_entry_unit_name() const;
 
     /// Return the AST root of the main shader we're compiling.
     ///
@@ -432,6 +441,8 @@ private:
     ustring m_main_filename;                 ///< Main input filename
     std::string m_cwd;                       ///< Current working directory
     ASTNode::ref m_shader;                   ///< The shader's syntax tree
+    ustring m_pending_entry_keyword;       ///< Lexical keyword (shader/strategy/market/…)
+    ustring m_entry_keyword;  ///< First committed entry keyword (for diagnostics)
     ErrorHandler* m_errhandler;              ///< Error handler
     mutable bool m_err;                      ///< Has an error occurred?
     SymbolTable m_symtab;                    ///< Symbol table

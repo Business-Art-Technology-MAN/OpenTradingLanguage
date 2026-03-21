@@ -684,6 +684,10 @@ ShadingSystem::query_closure(const char** name, int* id,
 static cspan<std::pair<ustring, SGBits>>
 sgbit_table()
 {
+    // Tracks which ShaderGlobals fields a group may read/write. OTL adds
+    // TickIndex/Spread and aliases (index, dt) for market execution; the host
+    // must set shade_index/dtime/spread before execute (batched: varying
+    // shade_index/spread lanes).
     // clang-format off
     static const std::pair<ustring,SGBits> table[] = {
         { ustring("P"),       SGBits::P },
@@ -696,9 +700,13 @@ sgbit_table()
         { ustring("dPdv"),    SGBits::dPdv },
         { ustring("time"),    SGBits::time },
         { ustring("dtime"),   SGBits::dtime },
+        { ustring("dt"),      SGBits::dtime },
         { ustring("dPdtime"), SGBits::dPdtime },
-        { ustring("Ps"),      SGBits::Ps },
-        { ustring("Ci"),      SGBits::Ci }
+        { ustring("Ps"),        SGBits::Ps },
+        { ustring("Ci"),        SGBits::Ci },
+        { ustring("shade_index"), SGBits::TickIndex },
+        { ustring("index"),     SGBits::TickIndex },
+        { ustring("spread"),    SGBits::Spread },
     };
     // clang-format on
     return cspan<std::pair<ustring, SGBits>>(table);
@@ -1334,7 +1342,7 @@ shading_system_setup_op_descriptors(
     OP (dict_value,  dict_value,          none,          false,     0);
     OP (distance,    generic,             none,          true,      0);
     OP (div,         div,                 div,           true,      0);
-    OP (dot,         generic,             dot,           true,      0);
+    OP (dot,         dot,                 dot,           true,      0);
     OP (Dx,          DxDy,                deriv,         true,      0);
     OP (Dy,          DxDy,                deriv,         true,      0);
     OP (Dz,          Dz,                  deriv,         true,      0);
@@ -1391,6 +1399,7 @@ shading_system_setup_op_descriptors(
     OP (mix,         mix,                 mix,           true,      0);
     OP (mod,         modulus,             mod,           true,      0);
     OP (mul,         mul,                 mul,           true,      0);
+    OP (multivector, construct_multivector8, multivector8, true,   0);
     OP (neg,         neg,                 neg,           true,      0);
     OP (neq,         compare_op,          neq,           true,      0);
     OP (noise,       noise,               noise,         true,      0);
@@ -1412,6 +1421,7 @@ shading_system_setup_op_descriptors(
     OP (regex_match, regex,               none,          false,     STRCHARS);
     OP (regex_search, regex,              regex_search,  false,     STRCHARS);
     OP (return,      return,              none,          false,     0);
+    OP (rotor,       generic,             rotor,         true,      0);
     OP (round,       generic,             none,          true,      0);
     OP (select,      select,              select,        true,      0);
     OP (setmessage,  setmessage,          setmessage,    false,     SIDE);
@@ -1451,6 +1461,7 @@ shading_system_setup_op_descriptors(
     OP (useparam,    useparam,            useparam,      false,     0);
     OP (vector,      construct_triple,    triple,        true,      0);
     OP (warning,     printf,              warning,       false,     SIDE);
+    OP (wedge,       wedge,               wedge,         true,      0);
     OP (wavelength_color, blackbody,      none,          true,      0);
     OP (while,       loop_op,             none,          false,     0);
     OP (xor,         bitwise_binary_op,   xor,           true,      0);

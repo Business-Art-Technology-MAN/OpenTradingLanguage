@@ -119,6 +119,19 @@ using OIIO::TypeUInt64;
 
 using OIIO::Strutil::print;
 
+/// POD storage for one value in 8D Conformal Geometric Algebra (fixed basis).
+/// Binary layout matches `TypeMultivector8` (OpenImageIO `float[8]`).
+struct Dual8 {
+    float v[8];
+};
+
+static_assert(sizeof(Dual8) == 8 * sizeof(float),
+              "Dual8 must be exactly eight floats for CGA multivector storage");
+
+/// TypeDesc for an 8-float multivector: eight contiguous floats, same layout as `Dual8`.
+/// (OIIO represents this as a fixed-length `float` array, not a named aggregate.)
+inline constexpr TypeDesc TypeMultivector8(TypeDesc::FLOAT, 8);
+
 template<typename Str, typename... Args>
 OSL_NODISCARD inline std::string
 fmtformat(const Str& fmt, Args&&... args)

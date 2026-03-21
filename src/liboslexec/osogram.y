@@ -22,6 +22,7 @@
 #include <string>
 
 #include "osoreader.h"
+#include <OSL/oslconfig.h>
 
 #ifdef __clang__
 #pragma clang diagnostic ignored "-Wparentheses-equality"
@@ -71,7 +72,7 @@ using namespace OSL::pvt;
 %token <s> IDENTIFIER STRING_LITERAL HINT
 %token <i> INT_LITERAL
 %token <f> FLOAT_LITERAL
-%token <i> COLORTYPE FLOATTYPE INTTYPE MATRIXTYPE 
+%token <i> COLORTYPE FLOATTYPE INTTYPE MATRIXTYPE MULTIVECTORTYPE
 %token <i> NORMALTYPE POINTTYPE STRINGTYPE VECTORTYPE VOIDTYPE CLOSURE STRUCT
 %token <i> CODE SYMTYPE ENDOFLINE
 
@@ -206,6 +207,7 @@ simple_typename
         | FLOATTYPE
         | INTTYPE
         | MATRIXTYPE
+        | MULTIVECTORTYPE
         | NORMALTYPE
         | POINTTYPE
         | STRINGTYPE
@@ -338,6 +340,7 @@ OSL::pvt::osolextype (int lex)
     case POINTTYPE  : return TypePoint;
     case STRINGTYPE : return TypeString;
     case VECTORTYPE : return TypeVector;
+    case MULTIVECTORTYPE : return TypeMultivector8;
     case VOIDTYPE   : return TypeDesc::NONE;
     default: return TypeDesc::UNKNOWN;
     }

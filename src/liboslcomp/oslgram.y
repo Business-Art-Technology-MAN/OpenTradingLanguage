@@ -73,7 +73,7 @@ OSL_NAMESPACE_END
 %token <s> IDENTIFIER STRING_LITERAL
 %token <i> INT_LITERAL
 %token <f> FLOAT_LITERAL
-%token <i> COLORTYPE FLOATTYPE INTTYPE MATRIXTYPE 
+%token <i> COLORTYPE FLOATTYPE INTTYPE MATRIXTYPE MULTIVECTORTYPE
 %token <i> NORMALTYPE POINTTYPE STRINGTYPE VECTORTYPE VOIDTYPE
 %token <i> CLOSURE OUTPUT PUBLIC STRUCT
 %token <i> BREAK CONTINUE DO ELSE FOR IF_TOKEN ILLUMINATE ILLUMINANCE RETURN WHILE
@@ -123,6 +123,7 @@ OSL_NAMESPACE_END
 %left <i> '>' GE_OP '<' LE_OP
 %left <i> SHL_OP SHR_OP
 %left <i> '+' '-'
+%left <i> WEDGE_OP
 %left <i> '*' '/' '%'
 %right <i> UMINUS_PREC NOT_OP '~'
 %right <i> INCREMENT DECREMENT
@@ -197,7 +198,10 @@ shader_or_function_declaration
                                                         concat($4,$10) /*meta*/);
                         $$->sourceline (@2.first_line);
                         if (oslcompiler->shader_is_defined()) {
-                        yyerror (&yylloc, scanner, oslcompiler, YY_("Only one shader is allowed per file."));
+                            oslcompiler->errorfmt(oslcompiler->filename(),
+                                                  @2.first_line,
+                                                  "Only one {} is allowed per file.",
+                                                  oslcompiler->entry_unit_name());
                             delete $$;
                             $$ = NULL;
                         } else {
@@ -252,12 +256,13 @@ formal_param
                 {
                     // Grab the current declaration type, modify it to be array
                     TypeSpec t = oslcompiler->current_typespec();
-                    if (! t.is_structure() && ! t.is_triple() && ! t.is_matrix())
+                    if (! t.is_structure() && ! t.is_triple() && ! t.is_matrix()
+                        && ! t.is_multivector8())
                         oslcompiler->errorfmt(oslcompiler->filename(),
                                               oslcompiler->lineno(),
                                               "Can't use '= {{...}}' initializer "
                                               "except with arrays, structs, vectors, "
-                                              "or matrix ({})", $3);
+                                              "matrix, or multivector ({})", $3);
                     auto var = new ASTvariable_declaration (oslcompiler, t,
                                             ustring($3), $4 /*init*/,
                                             oslcompiler->declaring_shader_formals() /*isparam*/,
@@ -449,12 +454,13 @@ def_expression
         | IDENTIFIER initializer_list
                 {
                     TypeSpec t = oslcompiler->current_typespec();
-                    if (! t.is_structure() && ! t.is_triple() && ! t.is_matrix())
+                    if (! t.is_structure() && ! t.is_triple() && ! t.is_matrix()
+                        && ! t.is_multivector8())
                         oslcompiler->errorfmt(oslcompiler->filename(),
                                               oslcompiler->lineno(),
                                               "Can't use '= {{...}}' initializer "
                                               "except with arrays, struct, vectors, "
-                                              "or matrix ({})", $1);
+                                              "matrix, or multivector ({})", $1);
                     $$ = new ASTvariable_declaration (oslcompiler, t,
                                  ustring($1), $2, false, false, false,
                                  true /* initlist */, @1.first_line);
@@ -560,6 +566,7 @@ simple_typename
         | FLOATTYPE
         | INTTYPE
         | MATRIXTYPE
+        | MULTIVECTORTYPE
         | NORMALTYPE
         | POINTTYPE
         | STRINGTYPE
@@ -626,15 +633,20 @@ typespec_or_shadertype
                      * we may add a warning for using the old names.
                      */
                     ustring name ($1);
-                    if (name == "shader")
+                    if (name == "shader" || name == "strategy"
+                        || name == "market") {
                         $$ = (int)ShaderType::Generic;
-                    else if (name == "surface")
+                        oslcompiler->set_pending_entry_keyword(name);
+                    } else if (name == "surface") {
                         $$ = (int)ShaderType::Surface;
-                    else if (name == "displacement")
+                        oslcompiler->set_pending_entry_keyword(name);
+                    } else if (name == "displacement") {
                         $$ = (int)ShaderType::Displacement;
-                    else if (name == "volume")
+                        oslcompiler->set_pending_entry_keyword(name);
+                    } else if (name == "volume") {
                         $$ = (int)ShaderType::Volume;
-                    else {
+                        oslcompiler->set_pending_entry_keyword(name);
+                    } else {
                         Symbol *s = oslcompiler->symtab().find (name);
                         if (s && s->is_structure())
                             oslcompiler->current_typespec (TypeSpec ("", s->typespec().structure()));
@@ -935,6 +947,12 @@ binary_expression
                                     ASTNode::ShiftRight, $1, $3);
                     $$->sourceline (@2.first_line);
                 }
+        | expression WEDGE_OP expression
+                {
+                    $$ = ASTbinary_expression::make(oslcompiler,
+                                    ASTNode::Wedge, $1, $3);
+                    $$->sourceline (@2.first_line);
+                }
         | expression '+' expression
                 {
                     $$ = ASTbinary_expression::make(oslcompiler,
@@ -1118,7 +1136,8 @@ OSL::pvt::osllextype (int lex)
     case POINTTYPE  : return TypePoint;
     case STRINGTYPE : return TypeString;
     case VECTORTYPE : return TypeVector;
-    case VOIDTYPE   : return TypeDesc::NONE;
+    case VOIDTYPE         : return TypeDesc::NONE;
+    case MULTIVECTORTYPE  : return TypeMultivector8;
     default: return TypeDesc::UNKNOWN;
     }
 }

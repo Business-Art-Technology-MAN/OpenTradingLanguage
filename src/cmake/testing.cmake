@@ -316,6 +316,7 @@ macro (osl_add_all_tests)
                 mergeinstances-nouserdata mergeinstances-vararray
                 metadata-braces min-reg miscmath missing-shader
                 mix-reg
+                multivector-ga
                 named-components
                 nestedloop-reg
                 noise noise-cell

@@ -322,11 +322,11 @@ ASTshader_declaration::ASTshader_declaration(OSLCompilerImpl* comp, int stype,
         OSL_ASSERT(arg->nodetype() == variable_declaration_node);
         ASTvariable_declaration* v = (ASTvariable_declaration*)arg;
         if (!v->init())
-            v->errorfmt("shader parameter '{}' requires a default initializer",
-                        v->name());
+            v->errorfmt("{} parameter '{}' requires a default initializer",
+                        m_compiler->pending_entry_unit_name(), v->name());
         if (v->is_output() && v->typespec().is_unsized_array())
-            v->errorfmt("shader output parameter '{}' can't be unsized array",
-                        v->name());
+            v->errorfmt("{} output parameter '{}' can't be unsized array",
+                        m_compiler->pending_entry_unit_name(), v->name());
     }
 }
 
@@ -1273,6 +1273,7 @@ ASTbinary_expression::opname() const
     case Or           : return "||";
     case ShiftLeft    : return "<<";
     case ShiftRight   : return ">>";
+    case Wedge        : return "^^";
     default:
         OSL_ASSERT (0 && "unknown binary expression");
         return "unknown";
@@ -1305,6 +1306,7 @@ ASTbinary_expression::opword() const
     case Or           : return "or";
     case ShiftLeft    : return "shl";
     case ShiftRight   : return "shr";
+    case Wedge        : return "wedge";
     default:
         OSL_ASSERT (0 && "unknown binary expression");
         return "unknown";

@@ -9,6 +9,7 @@
 #include <OSL/oslconfig.h>
 
 #include <OSL/batched_rendererservices.h>
+#include <OTL/otl_ga.h>
 
 #ifdef OSL_DEV
 #    include <llvm/Support/raw_os_ostream.h>
@@ -858,6 +859,7 @@ LLVMGEN(llvm_gen_generic)
 
         // Don't compute derivs -- either not needed or not provided in args
         if (Result.typespec().aggregate() == TypeDesc::SCALAR
+            && !Result.typespec().is_multivector8()
             && (uniformFormOfFunction || functionIsLlvmInlined)) {
             OSL_DEV_ONLY(std::cout << ">>stores return value "
                                    << rop.build_name(func_spec) << std::endl);
@@ -902,6 +904,42 @@ LLVMGEN(llvm_gen_generic)
     OSL_DEV_ONLY(std::cout << std::endl);
 
     return true;
+}
+
+
+LLVMGEN(llvm_gen_dot)
+{
+    Opcode& op(rop.inst()->ops()[opnum]);
+    Symbol& Result = *rop.opargsym(op, 0);
+    Symbol& A      = *rop.opargsym(op, 1);
+    Symbol& B      = *rop.opargsym(op, 2);
+
+    bool op_is_uniform     = A.is_uniform() && B.is_uniform();
+    bool result_is_uniform = Result.is_uniform();
+    OSL_ASSERT(op_is_uniform || !result_is_uniform);
+
+    if (Result.typespec().is_float() && A.typespec().is_multivector8()
+        && B.typespec().is_multivector8()) {
+        auto comp = [&](Symbol& S, int i) {
+            return rop.llvm_load_value(S, 0, NULL, i, TypeFloat,
+                                       op_is_uniform);
+        };
+        llvm::Value* sum = nullptr;
+        for (int i = 0; i < 4; ++i) {
+            llvm::Value* t = rop.ll.op_mul(comp(A, i), comp(B, i));
+            sum = sum ? rop.ll.op_add(sum, t) : t;
+        }
+        llvm::Value* t04 = rop.ll.op_mul(comp(A, 4), comp(B, 5));
+        llvm::Value* t45 = rop.ll.op_mul(comp(A, 5), comp(B, 4));
+        llvm::Value* inner = rop.ll.op_sub(sum, rop.ll.op_add(t04, t45));
+        llvm::Value* out   = rop.ll.op_mul(rop.ll.constant(-2.0f), inner);
+        if (op_is_uniform && !result_is_uniform)
+            out = rop.ll.widen_value(out);
+        rop.llvm_store_value(out, Result);
+        rop.llvm_zero_derivs(Result);
+        return true;
+    }
+    return llvm_gen_generic(rop, opnum);
 }
 
 
@@ -1398,6 +1436,57 @@ LLVMGEN(llvm_gen_sub)
 
 
 
+LLVMGEN(llvm_gen_wedge)
+{
+    Opcode& op(rop.inst()->ops()[opnum]);
+    Symbol& Result = *rop.opargsym(op, 0);
+    Symbol& A      = *rop.opargsym(op, 1);
+    Symbol& B      = *rop.opargsym(op, 2);
+
+    bool op_is_uniform   = A.is_uniform() && B.is_uniform();
+    bool resultIsUniform = Result.is_uniform();
+    OSL_DASSERT(op_is_uniform || !resultIsUniform);
+
+    OSL_DASSERT(Result.typespec().is_multivector8() && A.typespec().is_multivector8()
+                && B.typespec().is_multivector8());
+
+    // Same antisymmetric formulas as `OTL::wedge_multivector8` / `osl_wedge_m8m8`
+    // (batched path emits SIMD-friendly IR; scalar JIT calls the C++ helper).
+    for (int k = 0; k < 7; ++k) {
+        llvm::Value* a0  = rop.llvm_load_value(A, 0, 0, TypeFloat, op_is_uniform);
+        llvm::Value* bkp = rop.llvm_load_value(B, 0, k + 1, TypeFloat,
+                                                 op_is_uniform);
+        llvm::Value* akp = rop.llvm_load_value(A, 0, k + 1, TypeFloat,
+                                                 op_is_uniform);
+        llvm::Value* b0  = rop.llvm_load_value(B, 0, 0, TypeFloat, op_is_uniform);
+        if (!a0 || !bkp || !akp || !b0)
+            return false;
+        llvm::Value* t1 = rop.ll.op_mul(a0, bkp);
+        llvm::Value* t2 = rop.ll.op_mul(akp, b0);
+        llvm::Value* r  = rop.ll.op_sub(t1, t2);
+        if (op_is_uniform && !resultIsUniform)
+            r = rop.ll.widen_value(r);
+        rop.llvm_store_value(r, Result, 0, k);
+    }
+    {
+        llvm::Value* a1 = rop.llvm_load_value(A, 0, 1, TypeFloat, op_is_uniform);
+        llvm::Value* b2 = rop.llvm_load_value(B, 0, 2, TypeFloat, op_is_uniform);
+        llvm::Value* a2 = rop.llvm_load_value(A, 0, 2, TypeFloat, op_is_uniform);
+        llvm::Value* b1 = rop.llvm_load_value(B, 0, 1, TypeFloat, op_is_uniform);
+        if (!a1 || !b2 || !a2 || !b1)
+            return false;
+        llvm::Value* t1 = rop.ll.op_mul(a1, b2);
+        llvm::Value* t2 = rop.ll.op_mul(a2, b1);
+        llvm::Value* r  = rop.ll.op_sub(t1, t2);
+        if (op_is_uniform && !resultIsUniform)
+            r = rop.ll.widen_value(r);
+        rop.llvm_store_value(r, Result, 0, 7);
+    }
+    return true;
+}
+
+
+
 LLVMGEN(llvm_gen_mul)
 {
     Opcode& op(rop.inst()->ops()[opnum]);
@@ -1446,6 +1535,37 @@ LLVMGEN(llvm_gen_mul)
         // store to write it back to result as in the single-point path
         rop.ll.call_function(rop.build_name(mul_closure), valargs);
 
+        return true;
+    }
+
+    // OTL multivector: Clifford geometric product (same algebra as
+    // `OTL::geometric_product_m8m8` / `osl_mul_m8m8`).
+    if (Result.typespec().is_multivector8()) {
+        for (int out = 0; out < 8; ++out) {
+            llvm::Value* acc = rop.ll.constant(0.0f);
+            for (int bi = 0; bi < 8; ++bi) {
+                for (int bj = 0; bj < 8; ++bj) {
+                    int ok;
+                    float sgn;
+                    OTL::geometric_product_m8m8_pair(bi, bj, ok, sgn);
+                    if (ok != out)
+                        continue;
+                    llvm::Value* va = rop.llvm_load_value(A, 0, bi, TypeFloat,
+                                                          op_is_uniform);
+                    llvm::Value* vb = rop.llvm_load_value(B, 0, bj, TypeFloat,
+                                                          op_is_uniform);
+                    if (!va || !vb)
+                        return false;
+                    llvm::Value* term = rop.ll.op_mul(va, vb);
+                    if (sgn < 0.0f)
+                        term = rop.ll.op_neg(term);
+                    acc = rop.ll.op_add(acc, term);
+                }
+            }
+            if (op_is_uniform && !resultIsUniform)
+                acc = rop.ll.widen_value(acc);
+            rop.llvm_store_value(acc, Result, 0, out);
+        }
         return true;
     }
 
@@ -2952,6 +3072,8 @@ LLVMGEN(llvm_gen_compare_op)
 
     int num_components = std::max(A.typespec().aggregate(),
                                   B.typespec().aggregate());
+    if (A.typespec().is_multivector8() && B.typespec().is_multivector8())
+        num_components = 8;
     bool float_based   = A.typespec().is_float_based()
                        || B.typespec().is_float_based();
     TypeDesc cast(float_based ? TypeDesc::FLOAT : TypeDesc::UNKNOWN);
@@ -3166,6 +3288,32 @@ LLVMGEN(llvm_gen_regex)
         }
     }
 
+    return true;
+}
+
+
+
+LLVMGEN(llvm_gen_construct_multivector8)
+{
+    Opcode& op(rop.inst()->ops()[opnum]);
+    Symbol& Result = *rop.opargsym(op, 0);
+    OSL_ASSERT(Result.typespec().is_multivector8() && op.nargs() == 9);
+
+    bool op_is_uniform = true;
+    for (int i = 1; i < 9; ++i)
+        op_is_uniform &= rop.opargsym(op, i)->is_uniform();
+    bool resultIsUniform = Result.is_uniform();
+    OSL_ASSERT(op_is_uniform || !resultIsUniform);
+
+    for (int c = 0; c < 8; ++c) {
+        const Symbol& comp = *rop.opargsym(op, 1 + c);
+        llvm::Value* val   = rop.llvm_load_value(comp, 0, NULL, 0, TypeFloat,
+                                                 op_is_uniform);
+        if (op_is_uniform && !resultIsUniform)
+            rop.llvm_broadcast_uniform_value(val, Result, 0, c);
+        else
+            rop.llvm_store_value(val, Result, 0, NULL, c);
+    }
     return true;
 }
 

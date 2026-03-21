@@ -155,6 +155,8 @@ OSL_NAMESPACE_END
 "illuminate"            {  SETLINE;  return (yylval->i=ILLUMINATE); }
 "int"                   {  SETLINE;  return (yylval->i=INTTYPE); }
 "matrix"                {  SETLINE;  return (yylval->i=MATRIXTYPE); }
+"multivector"           {  SETLINE;  return (yylval->i=MULTIVECTORTYPE); }
+ /* strategy / market: entry-point aliases (same as shader) — lex as IDENTIFIER */
 "normal"                {  SETLINE;  return (yylval->i=NORMALTYPE); }
 "output"                {  SETLINE;  return (yylval->i=OUTPUT); }
 "point"                 {  SETLINE;  return (yylval->i=POINTTYPE); }
@@ -267,6 +269,7 @@ OSL_NAMESPACE_END
 "!="                    {  SETLINE;  return (yylval->i=NE_OP); }
 "++"                    {  SETLINE;  return (yylval->i=INCREMENT); }
 "--"                    {  SETLINE;  return (yylval->i=DECREMENT); }
+"^^"                    {  SETLINE;  return (yylval->i=WEDGE_OP); }
 
  /* Beginning of metadata */
 "[["                    {  SETLINE;  return (yylval->i=METADATA_BEGIN); }

@@ -188,6 +188,8 @@ float erfc (float x) BUILTIN;
 
 vector cross (vector a, vector b) BUILTIN;
 float dot (vector a, vector b) BUILTIN;
+float dot (multivector a, multivector b) BUILTIN;
+multivector rotor (multivector bivector, float angle) BUILTIN;
 float length (vector v) BUILTIN;
 float distance (point a, point b) BUILTIN;
 float distance (point a, point b, point q)
@@ -758,7 +760,18 @@ int getmatrix (string fromspace, output matrix M) {
 
 // Miscellaneous
 
+// OTL (Open Trading Language): optional chart-coordinate aliases for reusing
+// OSL texture/signal nodes (`u`/`v`) as price/volume in market shaders.
+#ifndef OTL_PRICE_COORD
+#    define OTL_PRICE_COORD u
+#endif
+#ifndef OTL_VOLUME_COORD
+#    define OTL_VOLUME_COORD v
+#endif
 
+// Built-in globals `index`, `dt`, and `spread` are injected by the compiler
+// (market execution context on ShaderGlobals). `index` maps to the tick index;
+// `dt` maps to `dtime`.
 
 
 #undef BUILTIN

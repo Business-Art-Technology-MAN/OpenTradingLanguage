@@ -139,6 +139,12 @@ template<int WidthT> struct alignas(64) VaryingShaderGlobals {
     /// If nonzero, we are shading the back side of a surface.
     Block<int> backfacing;
 
+    /// Per-lane shade/tick index (mirrors scalar `shade_index`; global `index`).
+    Block<int> shade_index;
+
+    /// OTL: bid–ask spread (or similar) per lane.
+    Block<float> spread;
+
     void dump()
     {
 #define __OSL_DUMP(VARIABLE_NAME) VARIABLE_NAME.dump(#VARIABLE_NAME)
@@ -172,6 +178,8 @@ template<int WidthT> struct alignas(64) VaryingShaderGlobals {
         __OSL_DUMP(surfacearea);
         __OSL_DUMP(flipHandedness);
         __OSL_DUMP(backfacing);
+        __OSL_DUMP(shade_index);
+        __OSL_DUMP(spread);
         std::cout << "};" << std::endl;
 #undef __OSL_DUMP
     }

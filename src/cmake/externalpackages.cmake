@@ -47,7 +47,7 @@ set (OSL_USING_IMATH 3)
 
 
 # OpenImageIO
-checked_find_package (OpenImageIO REQUIRED
+checked_find_package (OpenImageIO
                       VERSION_MIN 2.5
                       DEFINITIONS OIIO_HIDE_FORMAT=1)
 

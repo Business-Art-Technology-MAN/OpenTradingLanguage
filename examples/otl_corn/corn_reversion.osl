@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// OTL Corn: geometric reversion probe — CGA lift + persistence + wedge/pinch heuristics.
+//
+// Per-tick scalars: getattribute("otl_price_tick"), otl_volume, otl_open_interest,
+// otl_price_ma10, and otl_prev_mv (8 floats; previous market lift). Testshade routes
+// these through RendererServices::get_userdata (empty object name).
+//
+// teststrategy prints the 8D lift for each tick using the same layout as lift_market()
+// in this file (host mirror in run_backtest) so otl_prev_mv matches the trajectory.
+//
+// Compile (from repo root; use one -I argument — e.g. -Isrc/shaders — or oslc won't see stdosl.h):
+//   oslc -Isrc/shaders examples/otl_corn/corn_reversion.osl -o examples/otl_corn/corn_reversion.oso
+// Or: examples/otl_corn/compile_corn_shader.sh
+
+#include "stdosl.h"
+
+/// Map tick-indexed price to \(e_1\); log-scaled flow to \(e_{12}\), \(e_{13}\)
+/// bivector slots (Cl(3) storage indices 4 and 6 in otl_ga.h).
+multivector
+lift_market(float price_tick, float vol_ln, float oi_ln)
+{
+    return multivector(0, price_tick, 0, 0, vol_ln, 0, oi_ln, 0);
+}
+
+strategy corn_reversion(output multivector sig
+                        = multivector(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+{
+    float price_tick = 0, vol = 0, oi = 0, ma10 = 0;
+    getattribute("otl_price_tick", price_tick);
+    getattribute("otl_volume", vol);
+    getattribute("otl_open_interest", oi);
+    getattribute("otl_price_ma10", ma10);
+
+    multivector prev_state;
+    getattribute("otl_prev_mv", prev_state);
+
+    float vln = log(1.0 + max(vol, 0.0));
+    float oln = log(1.0 + max(oi, 0.0));
+    multivector cur = lift_market(price_tick, vln, oln);
+
+    multivector one = multivector(1, 0, 0, 0, 0, 0, 0, 0);
+    float pm2       = dot(prev_state, prev_state);
+    multivector prev = prev_state;
+    if (pm2 < 1e-20)
+        prev = one;
+
+    multivector gp = cur * prev;
+    multivector w  = cur ^^ prev;
+
+    float pinch = (index == 0) ? 0.0 : dot(w, w);
+    float cur_e = max(1e-12, dot(cur, cur));
+    float pinch_ok = (pinch < cur_e * 1e-6) ? 1.0 : 0.0;
+    float below_ma = (price_tick < ma10) ? 1.0 : 0.0;
+    float buy      = (index > 0 && below_ma > 0.5 && pinch_ok > 0.5) ? 1.0 : 0.0;
+
+    if (buy > 0.5)
+        printf("OTL_BUY index=%d\n", index);
+
+    // Persist the market lift so the next tick's otl_prev_mv matches `cur`.
+    sig = cur;
+}

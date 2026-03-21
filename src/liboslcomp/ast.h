@@ -84,7 +84,8 @@ public:
         Or,
         Not,
         ShiftLeft,
-        ShiftRight
+        ShiftRight,
+        Wedge
     };
 
     ASTNode(NodeType nodetype, OSLCompilerImpl* compiler);

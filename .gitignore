@@ -11,3 +11,12 @@ build
 .vscode
 .envrc
 .DS_Store
+
+# OTL: local scratch OSL
+tmp_*.osl
+
+# Compiled OSL object files (rebuild with oslc / testshade)
+examples/**/*.oso
+
+# Optional local multivector GA smoke harness (sources + refs; not required to build)
+testsuite/multivector-ga/

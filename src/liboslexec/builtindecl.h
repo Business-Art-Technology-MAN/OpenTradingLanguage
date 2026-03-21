@@ -313,6 +313,7 @@ DECL(osl_smoothstep_dfdfdff, "xXXXf")
 DECL(osl_smoothstep_dfdfdfdf, "xXXXX")
 
 DECL(osl_dot_fvv, "fXX")
+DECL(osl_dot_fdd, "fXX")
 DECL(osl_dot_dfdvdv, "xXXX")
 DECL(osl_dot_dfdvv, "xXXX")
 DECL(osl_dot_dfvdv, "xXXX")
@@ -333,6 +334,13 @@ DECL(osl_normalize_dvdv, "xXX")
 
 DECL(osl_mul_mmm, "xXXX")
 DECL(osl_mul_mmf, "xXXf")
+
+DECL(osl_wedge_m8m8, "xXXX")
+DECL(osl_mul_m8m8, "xXXX")
+DECL(osl_mul_m8m8_ddd, "xXXX")
+DECL(osl_rotor_ddf, "xXXf")
+DECL(osl_meet_m8m8, "xXXX")
+DECL(osl_join_m8m8, "xXXX")
 
 DECL(osl_div_mmm, "xXXX")
 DECL(osl_div_mmf, "xXXf")

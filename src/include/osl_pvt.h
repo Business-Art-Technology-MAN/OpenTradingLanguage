@@ -192,14 +192,18 @@ public:
     static std::vector<std::shared_ptr<StructSpec>>& struct_list();
 
     /// Is this an array (either a simple array, or an array of structs)?
+    /// OTL: `multivector` uses float[8] storage in TypeDesc but is not an OSL array.
     ///
-    bool is_array() const { return m_simple.arraylen != 0; }
+    bool is_array() const { return m_simple.arraylen != 0 && !is_multivector8(); }
 
     /// Is this a variable length array, without a definite size?
     bool is_unsized_array() const { return m_simple.arraylen < 0; }
 
     /// Does this TypeSpec describe an array, whose length is specified?
-    bool is_sized_array() const { return m_simple.arraylen > 0; }
+    bool is_sized_array() const
+    {
+        return m_simple.arraylen > 0 && !is_multivector8();
+    }
 
     /// Returns the length of the array, or 0 if not an array.
     int arraylength() const
@@ -208,6 +212,8 @@ public:
                         "Called arraylength() on "
                         "TypeSpec of array with unspecified length (%d)",
                         m_simple.arraylen);
+        if (is_multivector8())
+            return 0;
         return m_simple.arraylen;
     }
 
@@ -219,6 +225,8 @@ public:
                         "Called numelements() on "
                         "TypeSpec of array with unspecified length (%d)",
                         m_simple.arraylen);
+        if (is_multivector8())
+            return 1;
         return std::max(1, m_simple.arraylen);
     }
 
@@ -231,6 +239,8 @@ public:
     /// array.  For a non-array, just return the type.
     TypeSpec elementtype() const
     {
+        if (is_multivector8())
+            return *this;
         TypeSpec t = *this;
         t.make_array(0);
         return t;
@@ -356,6 +366,13 @@ public:
     ///
     bool is_matrix() const { return m_simple == TypeMatrix && !is_closure(); }
 
+    /// Is it an 8-float CGA multivector (`Dual8` / `TypeMultivector8`)?
+    ///
+    bool is_multivector8() const
+    {
+        return !is_closure() && m_simple == TypeMultivector8;
+    }
+
     /// Is it a color closure?
     ///
     bool is_color_closure() const { return is_closure(); }
@@ -374,6 +391,7 @@ public:
             return (dst.is_closure() && src.is_closure());
         return equivalent(dst, src)
                || (dst.is_float_based() && !dst.is_array()
+                   && !dst.is_multivector8()
                    && (src.is_float() || src.is_int()));
     }
 

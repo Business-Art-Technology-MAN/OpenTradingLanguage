@@ -1,0 +1,8 @@
+Project: Open Trading Language (OTL)
+Base: OSL 1.16.0.0dev (LLVM 17)
+Context:
+- Project Root: /home/jmitchell/OpenTradingLanguage
+- Verified Build Path: build/bin/oslc
+- Standard Headers: src/shaders/stdosl.h
+- Core Goal: Implement Geometric Algebra (GA) operators (Wedge, Geometric Product).
+- Principle: Do not break existing OSL math or bitwise operators.

@@ -528,6 +528,9 @@ DECL(__OSL_OP3(transform_color, v, s, s), "xXXiXiss")
 DECL(__OSL_OP3(dot, Wf, Wv, Wv), "xXXX")
 DECL(__OSL_MASKED_OP3(dot, Wf, Wv, Wv), "xXXXi")
 
+DECL(__OSL_OP3(dot, Wf, Wd, Wd), "xXXX")
+DECL(__OSL_MASKED_OP3(dot, Wf, Wd, Wd), "xXXXi")
+
 DECL(__OSL_OP3(dot, Wdf, Wdv, Wdv), "xXXX")
 DECL(__OSL_MASKED_OP3(dot, Wdf, Wdv, Wdv), "xXXXi")
 

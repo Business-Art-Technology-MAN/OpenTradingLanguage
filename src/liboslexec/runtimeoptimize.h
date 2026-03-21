@@ -91,6 +91,10 @@ public:
     int add_constant(ustring s) { return add_constant(TypeString, &s); }
     int add_constant(const Matrix44& c) { return add_constant(TypeMatrix, &c); }
     int add_constantc(const Color3& c) { return add_constant(TypeColor, &c); }
+    int add_constant(const Dual8& c)
+    {
+        return add_constant(TypeSpec(TypeMultivector8), &c);
+    }
     int add_constantv(const Vec3& c, const TypeSpec& vectype)
     {
         return add_constant(vectype, &c);

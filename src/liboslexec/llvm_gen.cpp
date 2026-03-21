@@ -8,6 +8,7 @@
 
 #include "oslexec_pvt.h"
 #include <OSL/genclosure.h>
+#include <OTL/otl_ga.h>
 #include "backendllvm.h"
 
 using namespace OSL;
@@ -908,6 +909,22 @@ LLVMGEN(llvm_gen_sub)
 
 
 
+LLVMGEN(llvm_gen_wedge)
+{
+    Opcode& op(rop.inst()->ops()[opnum]);
+    Symbol& Result = *rop.opargsym(op, 0);
+    Symbol& A      = *rop.opargsym(op, 1);
+    Symbol& B      = *rop.opargsym(op, 2);
+
+    OSL_DASSERT(Result.typespec().is_multivector8() && A.typespec().is_multivector8()
+                && B.typespec().is_multivector8());
+
+    rop.llvm_call_function("osl_wedge_m8m8", Result, A, B);
+    return true;
+}
+
+
+
 LLVMGEN(llvm_gen_mul)
 {
     Opcode& op(rop.inst()->ops()[opnum]);
@@ -938,6 +955,36 @@ LLVMGEN(llvm_gen_mul)
             = tfloat ? rop.ll.call_function("osl_mul_closure_float", valargs)
                      : rop.ll.call_function("osl_mul_closure_color", valargs);
         rop.llvm_store_value(res, Result, 0, NULL, 0);
+        return true;
+    }
+
+    // OTL: eight-float multivector — Clifford geometric product (Cl(3) basis).
+    // Emit IR here (same algebra as `OTL::geometric_product_m8m8`) so the
+    // scalar JIT does not depend on resolving `osl_mul_m8m8` from the DSO.
+    if (Result.typespec().is_multivector8()) {
+        for (int out = 0; out < 8; ++out) {
+            llvm::Value* acc = rop.ll.constant(0.0f);
+            for (int bi = 0; bi < 8; ++bi) {
+                for (int bj = 0; bj < 8; ++bj) {
+                    int ok;
+                    float sgn;
+                    OTL::geometric_product_m8m8_pair(bi, bj, ok, sgn);
+                    if (ok != out)
+                        continue;
+                    llvm::Value* va = rop.llvm_load_value(A, 0, NULL, bi,
+                                                          TypeFloat);
+                    llvm::Value* vb = rop.llvm_load_value(B, 0, NULL, bj,
+                                                          TypeFloat);
+                    if (!va || !vb)
+                        return false;
+                    llvm::Value* term = rop.ll.op_mul(va, vb);
+                    if (sgn < 0.0f)
+                        term = rop.ll.op_neg(term);
+                    acc = rop.ll.op_add(acc, term);
+                }
+            }
+            rop.llvm_store_value(acc, Result, 0, NULL, out);
+        }
         return true;
     }
 
@@ -1936,6 +1983,21 @@ LLVMGEN(llvm_gen_construct_triple)
 
 
 
+LLVMGEN(llvm_gen_construct_multivector8)
+{
+    Opcode& op(rop.inst()->ops()[opnum]);
+    Symbol& Result = *rop.opargsym(op, 0);
+    OSL_DASSERT(Result.typespec().is_multivector8() && op.nargs() == 9);
+    for (int c = 0; c < 8; ++c) {
+        const Symbol& comp = *rop.opargsym(op, 1 + c);
+        llvm::Value* val   = rop.llvm_load_value(comp, 0, NULL, 0, TypeFloat);
+        rop.llvm_store_value(val, Result, 0, NULL, c);
+    }
+    return true;
+}
+
+
+
 /// matrix constructor.  Comes in several varieties:
 ///    matrix (float)
 ///    matrix (space, float)
@@ -2207,6 +2269,8 @@ LLVMGEN(llvm_gen_compare_op)
 
     int num_components = std::max(A.typespec().aggregate(),
                                   B.typespec().aggregate());
+    if (A.typespec().is_multivector8() && B.typespec().is_multivector8())
+        num_components = 8;
     bool float_based   = A.typespec().is_float_based()
                        || B.typespec().is_float_based();
     TypeDesc cast(float_based ? TypeDesc::FLOAT : TypeDesc::UNKNOWN);
@@ -2368,6 +2432,8 @@ LLVMGEN(llvm_gen_generic)
             name += "v";
         else if (s->typespec().is_matrix())
             name += "m";
+        else if (s->typespec().is_multivector8())
+            name += "d";
         else if (s->typespec().is_string())
             name += "s";
         else if (s->typespec().is_int())
@@ -2378,7 +2444,8 @@ LLVMGEN(llvm_gen_generic)
 
     if (!Result.has_derivs() || !any_deriv_args) {
         // Don't compute derivs -- either not needed or not provided in args
-        if (Result.typespec().aggregate() == TypeDesc::SCALAR) {
+        if (Result.typespec().aggregate() == TypeDesc::SCALAR
+            && !Result.typespec().is_multivector8()) {
             llvm::Value* r = rop.llvm_call_function(
                 name.c_str(), cspan<const Symbol*>(args + 1, op.nargs() - 1));
             rop.llvm_store_value(r, Result);
@@ -2394,6 +2461,36 @@ LLVMGEN(llvm_gen_generic)
                                cspan<const Symbol*>(args, op.nargs()), true);
     }
     return true;
+}
+
+
+
+LLVMGEN(llvm_gen_dot)
+{
+    Opcode& op(rop.inst()->ops()[opnum]);
+    Symbol& Result = *rop.opargsym(op, 0);
+    Symbol& A      = *rop.opargsym(op, 1);
+    Symbol& B      = *rop.opargsym(op, 2);
+
+    if (Result.typespec().is_float() && A.typespec().is_multivector8()
+        && B.typespec().is_multivector8()) {
+        auto comp = [&](Symbol& S, int i) {
+            return rop.llvm_load_value(S, 0, NULL, i, TypeFloat);
+        };
+        llvm::Value* sum = nullptr;
+        for (int i = 0; i < 4; ++i) {
+            llvm::Value* t = rop.ll.op_mul(comp(A, i), comp(B, i));
+            sum = sum ? rop.ll.op_add(sum, t) : t;
+        }
+        llvm::Value* t04 = rop.ll.op_mul(comp(A, 4), comp(B, 5));
+        llvm::Value* t45 = rop.ll.op_mul(comp(A, 5), comp(B, 4));
+        llvm::Value* inner = rop.ll.op_sub(sum, rop.ll.op_add(t04, t45));
+        llvm::Value* out   = rop.ll.op_mul(rop.ll.constant(-2.0f), inner);
+        rop.llvm_store_value(out, Result);
+        rop.llvm_zero_derivs(Result);
+        return true;
+    }
+    return llvm_gen_generic(rop, opnum);
 }
 
 

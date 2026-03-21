@@ -718,6 +718,8 @@ BatchedBackendLLVM::llvm_type_sg()
     sg_types.push_back(ll.type_wide_float());  // surfacearea
     sg_types.push_back(ll.type_wide_int());    // flipHandedness
     sg_types.push_back(ll.type_wide_int());    // backfacing
+    sg_types.push_back(ll.type_wide_int());    // shade_index (tick index)
+    sg_types.push_back(ll.type_wide_float());  // spread (OTL)
 
     return m_llvm_type_sg = ll.type_struct(sg_types, "BatchedShaderGlobals",
                                            true /*is_packed*/);
@@ -2699,6 +2701,10 @@ BatchedBackendLLVM::build_offsets_of_BatchedShaderGlobals(
         + offsetof(VaryingShaderGlobals<WidthT>, flipHandedness));
     offset_by_index.push_back(
         varying_offset + offsetof(VaryingShaderGlobals<WidthT>, backfacing));
+    offset_by_index.push_back(
+        varying_offset + offsetof(VaryingShaderGlobals<WidthT>, shade_index));
+    offset_by_index.push_back(
+        varying_offset + offsetof(VaryingShaderGlobals<WidthT>, spread));
 }
 
 

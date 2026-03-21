@@ -60,6 +60,8 @@ TypeSpec::string() const
             str += "[]";
         else if (arraylength() > 0)
             str += Strutil::fmt::format("[{}]", arraylength());
+    } else if (is_multivector8()) {
+        str += "multivector";
     } else {
         str += simpletype().c_str();
     }
@@ -131,6 +133,7 @@ TypeSpec::type_from_code(const char* code, int* advance)
     case 'v': t = TypeVector; break;
     case 'n': t = TypeNormal; break;
     case 'm': t = TypeMatrix; break;
+    case 'd': t = TypeSpec(TypeMultivector8); break;  // 8D CGA multivector
     case 's': t = TypeString; break;
     case 'h': t = OSL::TypeUInt64; break;  // ustringhash_pod
     case 'x': t = TypeDesc(TypeDesc::NONE); break;
@@ -215,6 +218,10 @@ std::string
 TypeSpec::code_from_type() const
 {
     std::string out;
+    if (!is_closure() && !is_structure() && !is_structure_array()
+        && m_simple == TypeMultivector8) {
+        return "d";
+    }
     TypeDesc elem = elementtype().simpletype();
     if (is_structure() || is_structure_array()) {
         out = Strutil::fmt::format("S{}", structure());

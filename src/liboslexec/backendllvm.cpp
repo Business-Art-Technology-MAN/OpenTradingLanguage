@@ -192,12 +192,18 @@ static ustring fields[] = { ustring("P"),
                             ustring("surfacearea"),
                             ustring("raytype"),
                             ustring("flipHandedness"),
-                            ustring("backfacing") };
+                            ustring("backfacing"),
+                            ustring("spread") };
 }  // namespace
 
 int
 BackendLLVM::ShaderGlobalNameToIndex(ustring name)
 {
+    // OTL / trading aliases (same ShaderGlobals fields as existing names).
+    if (name == ustring("index"))
+        name = ustring("shade_index");
+    if (name == ustring("dt"))
+        name = ustring("dtime");
     for (int i = 0; i < int(sizeof(fields) / sizeof(fields[0])); ++i)
         if (name == fields[i])
             return i;
@@ -389,7 +395,8 @@ BackendLLVM::llvm_load_value(const Symbol& sym, int deriv,
             else
                 return ll.constant(sym.get_int());
         }
-        if (sym.typespec().is_triple() || sym.typespec().is_matrix()) {
+        if (sym.typespec().is_triple() || sym.typespec().is_matrix()
+            || sym.typespec().is_multivector8()) {
             return ll.constant(sym.get_float(component));
         }
         if (sym.typespec().is_string()) {
@@ -412,6 +419,19 @@ BackendLLVM::llvm_load_value(llvm::Value* ptr, const TypeSpec& type, int deriv,
 {
     if (!ptr)
         return NULL;  // Error
+
+    if (type.is_multivector8() && deriv == 0 && !arrayindex) {
+        llvm::Value* p = ll.ptr_cast(ptr, ll.type_float_ptr());
+        p              = ll.GEP(ll.type_float(), p, component);
+        llvm::Value* result = ll.op_load(ll.type_float(), p, llname);
+        if (type.is_closure_based())
+            return result;
+        if (type.is_float_based() && cast == TypeInt)
+            result = ll.op_float_to_int(result);
+        else if (type.is_int() && cast == TypeFloat)
+            result = ll.op_int_to_float(result);
+        return result;
+    }
 
     // If it's an array or we're dealing with derivatives, step to the
     // right element.
@@ -461,7 +481,9 @@ BackendLLVM::llvm_load_constant_value(const Symbol& sym, int arrayindex,
     OSL_DASSERT(arrayindex >= 0
                 && "Called llvm_load_constant_value with negative array index");
 
-    int ncomps = (int)sym.typespec().aggregate();
+    int ncomps = sym.typespec().is_multivector8()
+                     ? 8
+                     : (int)sym.typespec().aggregate();
     // Handle expanding single value to multiple.
     // Caller's responsiblity to keep component index in bounds otherwise
     if (ncomps == 1)
@@ -580,6 +602,13 @@ BackendLLVM::llvm_store_value(llvm::Value* new_val, llvm::Value* dst_ptr,
 {
     if (!dst_ptr)
         return false;  // Error
+
+    if (type.is_multivector8() && deriv == 0 && !arrayindex) {
+        llvm::Value* p = ll.ptr_cast(dst_ptr, ll.type_float_ptr());
+        p              = ll.GEP(ll.type_float(), p, component);
+        ll.op_store(new_val, p);
+        return true;
+    }
 
     // If it's an array or we're dealing with derivatives, step to the
     // right element.
@@ -700,7 +729,8 @@ BackendLLVM::llvm_call_function(const char* name, cspan<const Symbol*> args,
         const Symbol& s = *(args[i]);
         if (s.typespec().is_closure())
             valargs[i] = llvm_load_value(s);
-        else if (s.typespec().simpletype().aggregate > 1
+        else if (s.typespec().is_multivector8()
+                 || s.typespec().simpletype().aggregate > 1
                  || (deriv_ptrs && s.has_derivs()))
             valargs[i] = llvm_void_ptr(s);
         else

@@ -569,6 +569,64 @@ SimpleRenderer::get_userdata(bool derivatives, ustringhash name, TypeDesc type,
         return true;
     }
 
+    // OTL backtest: previous tick multivector (persisted in RenderState).
+    if (name == RS::Hashes::otl_prev_mv && type == TypeDesc(TypeDesc::FLOAT, 8)) {
+        auto* rs = static_cast<RenderState*>(sg->renderstate);
+        if (rs && rs->otl_prev_mv) {
+            memcpy(val, rs->otl_prev_mv->v, 8 * sizeof(float));
+        } else {
+            memset(val, 0, 8 * sizeof(float));
+        }
+        return true;
+    }
+
+    if (name == RS::Hashes::otl_price_tick && type.basetype == TypeDesc::FLOAT
+        && type.aggregate == TypeDesc::SCALAR && !type.is_array()) {
+        auto* rs = static_cast<RenderState*>(sg->renderstate);
+        ((float*)val)[0] = rs ? rs->otl_price_tick : 0.f;
+        return true;
+    }
+    if (name == RS::Hashes::otl_volume && type.basetype == TypeDesc::FLOAT
+        && type.aggregate == TypeDesc::SCALAR && !type.is_array()) {
+        auto* rs = static_cast<RenderState*>(sg->renderstate);
+        ((float*)val)[0] = rs ? rs->otl_volume : 0.f;
+        return true;
+    }
+    if (name == RS::Hashes::otl_open_interest && type.basetype == TypeDesc::FLOAT
+        && type.aggregate == TypeDesc::SCALAR && !type.is_array()) {
+        auto* rs = static_cast<RenderState*>(sg->renderstate);
+        ((float*)val)[0] = rs ? rs->otl_open_interest : 0.f;
+        return true;
+    }
+    if (name == RS::Hashes::otl_price_ma10 && type.basetype == TypeDesc::FLOAT
+        && type.aggregate == TypeDesc::SCALAR && !type.is_array()) {
+        auto* rs = static_cast<RenderState*>(sg->renderstate);
+        ((float*)val)[0] = rs ? rs->otl_price_ma10 : 0.f;
+        return true;
+    }
+
+    if (name == RS::Hashes::otl_rotor && type == TypeDesc(TypeDesc::FLOAT, 8)) {
+        auto* rs = static_cast<RenderState*>(sg->renderstate);
+        if (rs) {
+            memcpy(val, rs->otl_rotor_mv.v, 8 * sizeof(float));
+        } else {
+            memset(val, 0, 8 * sizeof(float));
+        }
+        return true;
+    }
+    if (name == RS::Hashes::otl_energy && type.basetype == TypeDesc::FLOAT
+        && type.aggregate == TypeDesc::SCALAR && !type.is_array()) {
+        auto* rs = static_cast<RenderState*>(sg->renderstate);
+        ((float*)val)[0] = rs ? rs->otl_energy : 0.f;
+        return true;
+    }
+    if (name == RS::Hashes::otl_friction && type.basetype == TypeDesc::FLOAT
+        && type.aggregate == TypeDesc::SCALAR && !type.is_array()) {
+        auto* rs = static_cast<RenderState*>(sg->renderstate);
+        ((float*)val)[0] = rs ? rs->otl_friction : 0.f;
+        return true;
+    }
+
     if (const OIIO::ParamValue* p = userdata.find_pv(ustring_from(name), type)) {
         size_t size = p->type().size();
 

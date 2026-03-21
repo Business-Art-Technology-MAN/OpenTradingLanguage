@@ -143,6 +143,10 @@ struct ShaderGlobals {
 
     /// If nonzero, we are shading the back side of a surface.
     int backfacing;
+
+    /// OTL / trading: bid–ask spread (or other scalar market friction). Host
+    /// sets before execute; defaults to 0 if unused.
+    float spread;
 };
 
 
@@ -163,7 +167,9 @@ enum class SGBits {
     dtime   = 1 << 9,
     dPdtime = 1 << 10,
     Ps      = 1 << 11,
-    Ci      = 1 << 12,
+    Ci        = 1 << 12,
+    TickIndex = 1 << 13,  ///< tick/bar index (`index` / `shade_index`)
+    Spread    = 1 << 14,
     last
 };
 
@@ -399,6 +405,14 @@ get_dtime(const OpaqueExecContextPtr oec)
 {
     auto ec = reinterpret_cast<OSL::ShaderGlobals*>(oec);
     return ec->dtime;
+}
+
+/// OTL: bid–ask spread (or similar) from execution context.
+OSL_HOSTDEVICE inline float
+get_spread(const OpaqueExecContextPtr oec)
+{
+    auto ec = reinterpret_cast<OSL::ShaderGlobals*>(oec);
+    return ec->spread;
 }
 
 ///  Velocity vector: derivative of position P with respect to time.

@@ -74,6 +74,7 @@ struct ShaderGlobals {
     int raytype;
     int flipHandedness;
     int backfacing;
+    float spread;
 };
 }  // namespace OSL_CUDA
 

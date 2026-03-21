@@ -383,7 +383,8 @@ ASTreturn_statement::typecheck(TypeSpec /*expected*/)
         // be from the main shader body.  That's fine (it's equivalent
         // to calling exit()), but it can't return a value.
         if (expr())
-            errorfmt("Cannot return a value from a shader body");
+            errorfmt("Cannot return a value from a {} body",
+                     m_compiler->pending_entry_unit_name());
     }
     return TypeSpec();  // TODO: what should be returned here?
 }
@@ -486,9 +487,19 @@ ASTbinary_expression::typecheck(TypeSpec expected)
         m_function_overload = nullptr;
     }
 
-    // No binary ops work on structs or arrays
+    // No binary ops work on structs or arrays (multivector is float[8] storage
+    // but is_multivector8() is false for is_array(); wedge handled below).
     if (l.is_structure() || r.is_structure() || l.is_array() || r.is_array()) {
         errorfmt("Not allowed: '{} {} {}'", l, opname(), r);
+        return TypeSpec();
+    }
+
+    if (m_op == Wedge) {
+        if (l.is_multivector8() && r.is_multivector8())
+            return m_typespec = TypeSpec(TypeMultivector8);
+        errorfmt("Operator '^^' (wedge) requires two multivector operands, not "
+                 "'{}' and '{}'",
+                 l, r);
         return TypeSpec();
     }
 
@@ -672,6 +683,7 @@ ASTtype_constructor::typecheck(TypeSpec expected, bool report, bool bind)
         = { "mf", "msf", "mss", "mffffffffffffffff", "msffffffffffffffff",
             "mm", NULL };
     static const char* int_patterns[] = { "if", "ii", NULL };
+    static const char* multivector8_patterns[] = { "dffffffff", NULL };
     // Select the pattern for the type of constructor we are...
     const char** patterns = NULL;
     TypeSpec argexpected;  // default to unknown
@@ -694,6 +706,9 @@ ASTtype_constructor::typecheck(TypeSpec expected, bool report, bool bind)
             argexpected = TypeDesc::FLOAT;
     } else if (expected.is_matrix()) {
         patterns = matrix_patterns;
+    } else if (expected.is_multivector8()) {
+        patterns    = multivector8_patterns;
+        argexpected = TypeDesc::FLOAT;
     } else if (expected.is_int()) {
         patterns = int_patterns;
     } else {
@@ -2164,6 +2179,7 @@ static const char * builtin_func_args [] = {
     "random", "f", "c", "p", "v", "n", NULL,
     "regex_match", "iss", "isi[]s", "!rw", NULL,
     "regex_search", "iss", "isi[]s", "!rw", NULL,
+    "rotor", "ddf", NULL,
     "setmessage", "xs?", "xs?[]", NULL,
     "sincos", "xfff", "xccc", "xppp", "xvvv", "xnnn", "!rw", NULL,
     "snoise", NOISE_ARGS, NULL,

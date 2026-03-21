@@ -72,7 +72,9 @@ static ustring fields[] = {
     Strings::Ci,              //
     Strings::surfacearea,     //
     Strings::flipHandedness,  //
-    Strings::backfacing
+    Strings::backfacing,     //
+    ustring("shade_index"),  //
+    ustring("spread")        //
 };
 
 static bool field_is_uniform[] = {
@@ -108,6 +110,8 @@ static bool field_is_uniform[] = {
     false,  // surfacearea
     false,  // flipHandedness
     false,  // backfacing
+    false,  // shade_index
+    false,  // spread
 };
 
 }  // namespace
@@ -115,6 +119,10 @@ static bool field_is_uniform[] = {
 extern bool
 is_shader_global_uniform_by_name(ustring name)
 {
+    if (name == ustring("index"))
+        name = ustring("shade_index");
+    if (name == ustring("dt"))
+        name = ustring("dtime");
     for (int i = 0; i < int(std::extent<decltype(fields)>::value); ++i) {
         if (name == fields[i]) {
             return field_is_uniform[i];
@@ -409,6 +417,10 @@ BatchedBackendLLVM::llvm_zero_derivs(const Symbol& sym, llvm::Value* count)
 int
 BatchedBackendLLVM::ShaderGlobalNameToIndex(ustring name, bool& is_uniform)
 {
+    if (name == ustring("index"))
+        name = ustring("shade_index");
+    if (name == ustring("dt"))
+        name = ustring("dtime");
     for (int i = 0; i < int(sizeof(fields) / sizeof(fields[0])); ++i)
         if (name == fields[i]) {
             is_uniform = field_is_uniform[i];
@@ -701,7 +713,8 @@ BatchedBackendLLVM::llvm_widen_value_into_temp(const Symbol& sym, int deriv)
     llvm::Value* widePtr       = getOrAllocateTemp(t, false /*derivs*/,
                                                    false /*is_uniform*/);
     auto disable_masked_stores = ll.create_masking_scope(false);
-    for (int c = 0; c < t.aggregate(); ++c) {
+    const int ncomps = t.is_multivector8() ? 8 : (int)t.aggregate();
+    for (int c = 0; c < ncomps; ++c) {
         // NOTE: we use the passed deriv to load, but store to value (deriv==0)
         llvm::Value* v = llvm_load_value(sym, deriv, c, TypeUnknown,
                                          /*is_uniform*/ false);
@@ -832,6 +845,58 @@ BatchedBackendLLVM::llvm_load_value(llvm::Value* src_ptr, const TypeSpec& type,
 {
     if (!src_ptr)
         return NULL;  // Error
+
+    if (type.is_multivector8() && deriv == 0 && !arrayindex
+        && index_is_uniform) {
+        llvm::Type* ft = src_is_uniform ? ll.type_float() : ll.type_wide_float();
+        llvm::Value* p = ll.ptr_cast(src_ptr, ll.type_ptr(ft));
+        p              = ll.GEP(ft, p, component);
+        llvm::Value* result = ll.op_load(ft, p);
+
+        if (type.is_closure_based())
+            return result;
+
+        if (type.is_int() && symbol_forced_boolean) {
+            if (!op_is_uniform && (ll.llvm_typeof(result) != ll.type_bool())) {
+                result = ll.native_to_llvm_mask(result);
+            }
+            if (cast != TypeUnknown) {
+                if (cast == TypeInt) {
+                    result = ll.op_bool_to_int(result);
+                } else if (cast == TypeFloat) {
+                    result = ll.op_bool_to_float(result);
+                }
+            }
+        }
+
+        if (type.is_float_based() && cast == TypeInt)
+            result = ll.op_float_to_int(result);
+        else if (type.is_int() && cast == TypeFloat)
+            result = ll.op_int_to_float(result);
+        else if (type.is_string() && cast == TypeDesc::LONGLONG)
+            result = ll.ptr_to_cast(result, ll.type_longlong());
+
+        if (!op_is_uniform) {
+            if ((ll.llvm_typeof(result) == ll.type_bool())
+                || (ll.llvm_typeof(result) == ll.type_float())
+                || (ll.llvm_typeof(result) == ll.type_triple())
+                || (ll.llvm_typeof(result) == ll.type_int())
+                || (ll.llvm_typeof(result) == ll.type_ustring())
+                || (ll.llvm_typeof(result) == ll.type_matrix())
+                || (ll.llvm_typeof(result) == ll.type_longlong())) {
+                result = ll.widen_value(result);
+            } else {
+                OSL_ASSERT((ll.llvm_typeof(result) == ll.type_wide_float())
+                           || (ll.llvm_typeof(result) == ll.type_wide_int())
+                           || (ll.llvm_typeof(result) == ll.type_wide_triple())
+                           || (ll.llvm_typeof(result) == ll.type_wide_ustring())
+                           || (ll.llvm_typeof(result) == ll.type_wide_bool())
+                           || (ll.llvm_typeof(result) == ll.type_wide_matrix())
+                           || (ll.llvm_typeof(result) == ll.type_wide_longlong()));
+            }
+        }
+        return result;
+    }
 
     TypeDesc t = type.simpletype();
     llvm::Type *src_type, *src_component_type;
@@ -1280,6 +1345,15 @@ BatchedBackendLLVM::llvm_store_value(llvm::Value* new_val, llvm::Value* dst_ptr,
     if (!dst_ptr)
         return false;  // Error
 
+    if (type.is_multivector8() && deriv == 0 && !arrayindex
+        && index_is_uniform) {
+        llvm::Type* ft = dst_is_uniform ? ll.type_float() : ll.type_wide_float();
+        llvm::Value* p = ll.ptr_cast(dst_ptr, ll.type_ptr(ft));
+        p              = ll.GEP(ft, p, component);
+        ll.op_store(new_val, p);
+        return true;
+    }
+
     TypeDesc t                     = type.simpletype();
     llvm::Type* dst_type           = llvm_type(t.elementtype());
     llvm::Type* dst_component_type = llvm_type(t.scalartype());
@@ -1639,7 +1713,8 @@ BatchedBackendLLVM::llvm_call_function(const FuncSpec& name,
 
         if (t.is_closure())
             valargs[i] = llvm_load_value(s);
-        else if (t.simpletype().aggregate > 1 || (deriv_ptrs && s.has_derivs())
+        else if (t.is_multivector8() || t.simpletype().aggregate > 1
+                 || (deriv_ptrs && s.has_derivs())
                  || (!function_is_uniform && !functionIsLlvmInlined)) {
             // Need to pass a pointer to the function
             if (function_is_uniform || (s.symtype() != SymTypeConst)) {
@@ -1693,8 +1768,11 @@ BatchedBackendLLVM::llvm_call_function(const FuncSpec& name,
                                             /*is_uniform=*/false);
                     auto disable_masked_stores = ll.create_masking_scope(false);
                     int numDeriv               = s.has_derivs() ? 3 : 1;
+                    const int ncomps           = t.is_multivector8()
+                                                     ? 8
+                                                     : (int)t.simpletype().aggregate;
                     for (int d = 0; d < numDeriv; ++d) {
-                        for (int c = 0; c < t.simpletype().aggregate; ++c) {
+                        for (int c = 0; c < ncomps; ++c) {
                             llvm::Value* wide_value
                                 = llvm_load_value(s, /*deriv=*/d,
                                                   /*component*/ c, TypeUnknown,
@@ -1729,7 +1807,10 @@ BatchedBackendLLVM::llvm_call_function(const FuncSpec& name,
                                         false /*function_is_uniform*/);
 
                 auto disable_masked_stores = ll.create_masking_scope(false);
-                for (int a = 0; a < t.simpletype().aggregate; ++a) {
+                const int ncomps_const     = t.is_multivector8()
+                                                 ? 8
+                                                 : (int)t.simpletype().aggregate;
+                for (int a = 0; a < ncomps_const; ++a) {
                     llvm::Value* wide_constant_value
                         = llvm_load_constant_value(s, 0, a, TypeUnknown,
                                                    function_is_uniform);
@@ -2084,6 +2165,9 @@ BatchedBackendLLVM::append_arg_to(llvm::raw_svector_ostream& OS,
     else if (td.aggregate == 3 && td.basetype == TypeDesc::FLOAT
              && td.arraylen == 0)
         name = arg.has_derivs() ? "dv" : "v";
+    else if (td.basetype == TypeDesc::FLOAT && td.aggregate == 8
+             && td.arraylen == 0)
+        name = "d";
     else if (td == TypeDesc(TypeDesc::PTR))
         name = "X";
     else

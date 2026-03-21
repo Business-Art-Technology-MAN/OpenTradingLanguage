@@ -14,6 +14,7 @@
 #include <cmath>
 
 #include <OSL/oslconfig.h>
+#include <OTL/otl_ga.h>
 
 #include <OSL/batched_shaderglobals.h>
 #include <OSL/dual.h>
@@ -770,6 +771,49 @@ __OSL_MASKED_OP3(dot, Wf, Wv, Wv)(void* result_, void* a_, void* b_,
 
             if (wr.mask()[lane]) {
                 float r              = a.dot(b);
+                wr[ActiveLane(lane)] = r;
+            }
+        }
+    }
+}
+
+
+OSL_BATCHOP void
+__OSL_OP3(dot, Wf, Wd, Wd)(void* result_, void* a_, void* b_)
+{
+    OSL_FORCEINLINE_BLOCK
+    {
+        Wide<const Dual8> wA(a_);
+        Wide<const Dual8> wB(b_);
+        Wide<float> wr(result_);
+
+        OSL_OMP_PRAGMA(omp simd simdlen(__OSL_WIDTH))
+        for (int lane = 0; lane < __OSL_WIDTH; ++lane) {
+            Dual8 a = wA[lane];
+            Dual8 b = wB[lane];
+            wr[lane] = OTL::dot_multivector8(a, b);
+        }
+    }
+}
+
+
+OSL_BATCHOP void
+__OSL_MASKED_OP3(dot, Wf, Wd, Wd)(void* result_, void* a_, void* b_,
+                                  unsigned int mask_value)
+{
+    OSL_FORCEINLINE_BLOCK
+    {
+        Wide<const Dual8> wA(a_);
+        Wide<const Dual8> wB(b_);
+        Masked<float> wr(result_, Mask(mask_value));
+
+        OSL_OMP_PRAGMA(omp simd simdlen(__OSL_WIDTH))
+        for (int lane = 0; lane < __OSL_WIDTH; ++lane) {
+            Dual8 a = wA[lane];
+            Dual8 b = wB[lane];
+
+            if (wr.mask()[lane]) {
+                float r              = OTL::dot_multivector8(a, b);
                 wr[ActiveLane(lane)] = r;
             }
         }

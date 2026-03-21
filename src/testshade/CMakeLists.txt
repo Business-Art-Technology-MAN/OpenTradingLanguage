@@ -90,6 +90,19 @@ install (TARGETS testshade RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} )
 
 osl_optix_target(testshade)
 
+# OTL: same sources as testshade, alternate binary name and help text for strategy/backtest workflows.
+add_executable ( teststrategy ${testshade_srcs} testshademain.cpp )
+target_compile_definitions (teststrategy PRIVATE OTL_TESTSTRATEGY_BINARY=1)
+target_include_directories (teststrategy BEFORE PRIVATE ${OpenImageIO_INCLUDES})
+target_link_libraries (teststrategy
+                       PRIVATE
+                           oslexec oslquery oslcomp)
+if (OSL_USE_OPTIX)
+    add_dependencies(teststrategy testshade_ptx)
+endif ()
+install (TARGETS teststrategy RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} )
+osl_optix_target(teststrategy)
+
 
 # As explained in PR #39, problems were reported with calling OSL from a
 # Houdini plugin.  So this section sets up a version of testshade as a DSO, to

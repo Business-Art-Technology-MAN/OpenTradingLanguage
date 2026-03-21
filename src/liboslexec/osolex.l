@@ -143,6 +143,7 @@ OSL_GCC_ONLY_PRAGMA(GCC diagnostic ignored "-Wregister")
 <DECLARATION>"float"	{  return (yylval->i=FLOATTYPE); }
 <DECLARATION>"int"      {  return (yylval->i=INTTYPE); }
 <DECLARATION>"matrix"	{  return (yylval->i=MATRIXTYPE); }
+<DECLARATION>"multivector" {  return (yylval->i=MULTIVECTORTYPE); }
 <DECLARATION>"normal"	{  return (yylval->i=NORMALTYPE); }
 <DECLARATION>"point"	{  return (yylval->i=POINTTYPE); }
 <DECLARATION>"string"	{  return (yylval->i=STRINGTYPE); }

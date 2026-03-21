@@ -14,6 +14,7 @@
 #include <OSL/oslnoise.h>
 #include "opcolor.h"
 #include "runtimeoptimize.h"
+#include <OTL/otl_ga.h>
 using namespace OSL;
 using namespace OSL::pvt;
 
@@ -156,8 +157,36 @@ DECLFOLDER(constfold_sub)
 DECLFOLDER(constfold_mul)
 {
     Opcode& op(rop.inst()->ops()[opnum]);
+    Symbol& R(*rop.inst()->argsymbol(op.firstarg() + 0));
     Symbol& A(*rop.inst()->argsymbol(op.firstarg() + 1));
     Symbol& B(*rop.inst()->argsymbol(op.firstarg() + 2));
+
+    if (R.typespec().is_multivector8()) {
+        auto multivector_all_zero = [](const Symbol& s) -> bool {
+            if (!s.is_constant() || !s.typespec().is_multivector8())
+                return false;
+            const float* v = reinterpret_cast<const float*>(s.data());
+            for (int i = 0; i < 8; ++i)
+                if (v[i] != 0.0f)
+                    return false;
+            return true;
+        };
+        if (multivector_all_zero(A) || multivector_all_zero(B)) {
+            rop.turn_into_assign_zero(op, "0 * mv / mv * 0 (GP) => 0");
+            return 1;
+        }
+        if (A.is_constant() && B.is_constant()) {
+            Dual8 out {};
+            OTL::geometric_product_m8m8(out,
+                                        *reinterpret_cast<const Dual8*>(A.data()),
+                                        *reinterpret_cast<const Dual8*>(B.data()));
+            int cind = rop.add_constant(R.typespec(), &out);
+            rop.turn_into_assign(op, cind, "const multivector * (GP)");
+            return 1;
+        }
+        return 0;
+    }
+
     if (rop.is_one(A)) {
         // R = 1 * B  =>   R = B
         rop.turn_into_assign(op, rop.inst()->arg(op.firstarg() + 2),
@@ -199,6 +228,44 @@ DECLFOLDER(constfold_mul)
             rop.turn_into_assign(op, cind, "const * const");
             return 1;
         }
+    }
+    return 0;
+}
+
+
+
+DECLFOLDER(constfold_wedge)
+{
+    Opcode& op(rop.inst()->ops()[opnum]);
+    Symbol& A(*rop.inst()->argsymbol(op.firstarg() + 1));
+    Symbol& B(*rop.inst()->argsymbol(op.firstarg() + 2));
+
+    if (&A == &B) {
+        rop.turn_into_assign_zero(op, "A ^^ A => 0 (exterior square)");
+        return 1;
+    }
+    auto multivector_all_zero = [](const Symbol& s) -> bool {
+        if (!s.is_constant() || !s.typespec().is_multivector8())
+            return false;
+        const float* v = reinterpret_cast<const float*>(s.data());
+        for (int i = 0; i < 8; ++i)
+            if (v[i] != 0.0f)
+                return false;
+        return true;
+    };
+    if (multivector_all_zero(A) || multivector_all_zero(B)) {
+        rop.turn_into_assign_zero(op, "zero multivector ^^ … => 0");
+        return 1;
+    }
+    if (A.is_constant() && B.is_constant() && A.typespec().is_multivector8()
+        && B.typespec().is_multivector8()) {
+        Symbol& R(*rop.inst()->argsymbol(op.firstarg() + 0));
+        Dual8 out {};
+        OTL::wedge_multivector8(out, *reinterpret_cast<const Dual8*>(A.data()),
+                                *reinterpret_cast<const Dual8*>(B.data()));
+        int cind = rop.add_constant(R.typespec(), &out);
+        rop.turn_into_assign(op, cind, "const multivector ^^ const");
+        return 1;
     }
     return 0;
 }
@@ -281,6 +348,32 @@ DECLFOLDER(constfold_dot)
     Symbol& A(*rop.inst()->argsymbol(op.firstarg() + 1));
     Symbol& B(*rop.inst()->argsymbol(op.firstarg() + 2));
 
+    auto multivector_all_zero = [](const Symbol& s) -> bool {
+        if (!s.is_constant() || !s.typespec().is_multivector8())
+            return false;
+        const float* v = reinterpret_cast<const float*>(s.data());
+        for (int i = 0; i < 8; ++i)
+            if (v[i] != 0.0f)
+                return false;
+        return true;
+    };
+
+    if (A.typespec().is_multivector8() && B.typespec().is_multivector8()) {
+        if (multivector_all_zero(A) || multivector_all_zero(B)) {
+            rop.turn_into_assign_zero(op, "dot(mv,0) => 0");
+            return 1;
+        }
+        if (A.is_constant() && B.is_constant()) {
+            float result = OTL::dot_multivector8(
+                *reinterpret_cast<const Dual8*>(A.data()),
+                *reinterpret_cast<const Dual8*>(B.data()));
+            int cind = rop.add_constant(TypeFloat, &result);
+            rop.turn_into_assign(op, cind, "dot(const mv,const mv)");
+            return 1;
+        }
+        return 0;
+    }
+
     // Dot with (0,0,0) -> 0
     if (rop.is_zero(A) || rop.is_zero(B)) {
         rop.turn_into_assign_zero(op, "dot(a,(0,0,0)) => 0");
@@ -296,6 +389,26 @@ DECLFOLDER(constfold_dot)
         return 1;
     }
 
+    return 0;
+}
+
+
+
+DECLFOLDER(constfold_rotor)
+{
+    Opcode& op(rop.inst()->ops()[opnum]);
+    Symbol& R(*rop.inst()->argsymbol(op.firstarg() + 0));
+    Symbol& B(*rop.inst()->argsymbol(op.firstarg() + 1));
+    Symbol& Ang(*rop.inst()->argsymbol(op.firstarg() + 2));
+    if (B.is_constant() && Ang.is_constant() && B.typespec().is_multivector8()
+        && Ang.typespec().is_float()) {
+        Dual8 out {};
+        OTL::rotor_multivector8(out, *reinterpret_cast<const Dual8*>(B.data()),
+                                Ang.get_float());
+        int cind = rop.add_constant(R.typespec(), &out);
+        rop.turn_into_assign(op, cind, "rotor(const mv, const angle)");
+        return 1;
+    }
     return 0;
 }
 
@@ -1977,6 +2090,25 @@ DECLFOLDER(constfold_triple)
 
 
 
+DECLFOLDER(constfold_multivector8)
+{
+    Opcode& op(rop.inst()->ops()[opnum]);
+    OSL_DASSERT(op.nargs() == 9);
+    Symbol& R(*rop.inst()->argsymbol(op.firstarg() + 0));
+    Dual8 m {};
+    for (int i = 0; i < 8; ++i) {
+        Symbol& A(*rop.inst()->argsymbol(op.firstarg() + 1 + i));
+        if (!A.is_constant() || !A.typespec().is_float())
+            return 0;
+        m.v[i] = A.get_float();
+    }
+    int cind = rop.add_constant(R.typespec(), &m);
+    rop.turn_into_assign(op, cind, "multivector(const×8) => const");
+    return 1;
+}
+
+
+
 DECLFOLDER(constfold_matrix)
 {
     Opcode& op(rop.inst()->ops()[opnum]);
@@ -2985,6 +3117,12 @@ DECLFOLDER(constfold_assign)
             }
         } else if (AA->typespec().is_triple() && B->typespec().is_triple()) {
             if (AA->get_vec3() == B->get_vec3()) {
+                rop.turn_into_nop(op, "reassignment of current value");
+                return 1;
+            }
+        } else if (AA->typespec().is_multivector8()
+                   && B->typespec().is_multivector8()) {
+            if (!memcmp(AA->data(), B->data(), sizeof(Dual8))) {
                 rop.turn_into_nop(op, "reassignment of current value");
                 return 1;
             }

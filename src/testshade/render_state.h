@@ -56,4 +56,15 @@ public:
 struct RenderState {
     RenderContext* context;
     StackClosurePool* closure_pool;
+    /// OTL backtest: previous-tick multivector (8 floats); optional.
+    OSL::Dual8* otl_prev_mv = nullptr;
+    /// OTL backtest: per-tick row from extended CSV (`getattribute("otl_*")`).
+    float otl_price_tick    = 0.f;
+    float otl_volume        = 0.f;
+    float otl_open_interest = 0.f;
+    float otl_price_ma10    = 0.f;
+    /// OTL GA market sensors (computed in `run_backtest` from prev/current lift).
+    OSL::Dual8 otl_rotor_mv {};
+    float otl_energy   = 0.f;
+    float otl_friction = 0.f;
 };

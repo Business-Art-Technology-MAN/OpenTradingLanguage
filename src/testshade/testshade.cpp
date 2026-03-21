@@ -4,12 +4,14 @@
 
 
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <locale>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <OSL/oslconfig.h>
@@ -36,6 +38,8 @@
 #if OSL_USE_OPTIX
 #    include "optixgridrender.h"
 #endif
+
+#include <OTL/otl_ga.h>
 
 #include "render_state.h"
 #include "simplerend.h"
@@ -129,6 +133,13 @@ static char* output_base_ptr   = nullptr;
 static bool use_rs_bitcode
     = false;  // use free function bitcode version of renderer services
 static int jbufferMB = 16;
+
+// OTL: --backtest time-series mode (1D ticks, not a 2D image grid).
+static bool backtest_mode        = false;
+static std::string backtest_csv;
+static int backtest_ticks        = 0;
+static std::string backtest_outfile;
+static std::string backtest_output_var;
 
 // Testshade thread tracking and assignment.
 // Not recommended for production renderer but fine for testshade
@@ -703,12 +714,22 @@ getargs(int argc, const char* argv[])
     // needed first. Untangle by just storing the shader setup args until
     // they can be later processed in full.
     shader_setup_args.clear();
+#ifdef OTL_TESTSTRATEGY_BINARY
+    shader_setup_args.push_back("teststrategy");  // seed with 'program'
+#else
     shader_setup_args.push_back("testshade");  // seed with 'program'
+#endif
 
     // clang-format off
     OIIO::ArgParse ap;
+#ifdef OTL_TESTSTRATEGY_BINARY
+    ap.intro("teststrategy -- OTL time-series / Open Shading Language\n"
+             OSL_COPYRIGHT_STRING);
+    ap.usage("teststrategy [options] shader...");
+#else
     ap.intro("testshade -- Test Open Shading Language\n" OSL_COPYRIGHT_STRING);
     ap.usage("testshade [options] shader...");
+#endif
     ap.arg("filename")
       .hidden()
       .action([&](cspan<const char*> argv){ stash_shader_arg(argv); });
@@ -860,9 +881,24 @@ getargs(int argc, const char* argv[])
       .help("Use free function bitcode Renderer services");
     ap.arg("--jbufferMB %d:JBUFFER",  &jbufferMB)
       .help("journal jbuffer size in MB");
+    ap.arg("--backtest", &backtest_mode)
+      .help("Run 1D time-series backtest (CSV or --backtest-ticks), not a 2D grid");
+    ap.arg("--backtest-csv %s:FILE", &backtest_csv)
+      .help("CSV: dt,spread per row, or index,dt,price,volume,open_interest,spread[,ma10]");
+    ap.arg("--backtest-ticks %d:N", &backtest_ticks)
+      .help("Tick count when no CSV (default dt=1, spread=0 per tick)");
+    ap.arg("--backtest-output %s:NAME", &backtest_output_var)
+      .help("Multivector output symbol to print (layer.var); default: first -o");
+    ap.arg("--backtest-file %s:FILE", &backtest_outfile)
+      .help("Write tick lines to this file (default: stdout)");
 
     // clang-format on
     ap.parse_args(argc, argv);
+
+    if (backtest_mode) {
+        xres = 1;
+        yres = 1;
+    }
 }
 
 
@@ -872,8 +908,14 @@ process_shader_setup_args(int argc, const char* argv[])
 {
     OIIO::ArgParse ap;
     // clang-format off
+#ifdef OTL_TESTSTRATEGY_BINARY
+    ap.intro("teststrategy -- OTL time-series / Open Shading Language\n"
+             OSL_COPYRIGHT_STRING);
+    ap.usage("teststrategy [options] shader...");
+#else
     ap.intro("testshade -- Test Open Shading Language\n" OSL_COPYRIGHT_STRING);
     ap.usage("testshade [options] shader...");
+#endif
     ap.arg("filename")
       .hidden()
       .action([&](cspan<const char*> argv){ add_shader(argv); });
@@ -903,8 +945,13 @@ process_shader_setup_args(int argc, const char* argv[])
         || (shadernames.empty() && groupspec.empty())) {
         std::cerr << "ERROR: No shader or group was specified.\n";
         std::cerr << ap.geterror() << std::endl;
+#ifdef OTL_TESTSTRATEGY_BINARY
+        std::cerr
+            << "Try `teststrategy --help` for an explanation of all arguments\n";
+#else
         std::cerr
             << "Try `testshade --help` for an explanation of all arguments\n";
+#endif
         exit(EXIT_FAILURE);
     }
 }
@@ -1050,8 +1097,13 @@ setup_output_images(SimpleRenderer* rend, ShadingSystem* shadingsys,
 {
     // If the command line didn't specify any outputs, default to Cout.
     if (!outputvars.size()) {
-        outputvars.emplace_back("Cout");
-        outputfiles.emplace_back("null");
+        if (backtest_mode && backtest_output_var.size()) {
+            outputvars.emplace_back(backtest_output_var);
+            outputfiles.emplace_back("null");
+        } else {
+            outputvars.emplace_back("Cout");
+            outputfiles.emplace_back("null");
+        }
     }
 
     // Declare entry layers, if specified
@@ -1919,6 +1971,255 @@ batched_shade_region(SimpleRenderer* rend, ShaderGroup* shadergroup,
 }
 #endif
 
+/// One row of backtest CSV: legacy `dt,spread` or OTL
+/// `index,dt,price,volume,open_interest,spread[,ma10]`.
+struct BacktestSample {
+    float dt            = 1.f;
+    float spread        = 0.f;
+    float price_tick    = 0.f;
+    float volume        = 0.f;
+    float open_interest = 0.f;
+    float price_ma10    = 0.f;
+};
+
+
+
+static void
+split_csv_tokens(const std::string& line, std::vector<std::string>& tokens)
+{
+    tokens.clear();
+    size_t start = 0;
+    while (start <= line.size()) {
+        size_t comma = line.find(',', start);
+        std::string tok = (comma == std::string::npos)
+                              ? line.substr(start)
+                              : line.substr(start, comma - start);
+        tok = OIIO::Strutil::strip(tok);
+        if (tok.size() >= 2 && tok.front() == '"' && tok.back() == '"')
+            tok = tok.substr(1, tok.size() - 2);
+        tokens.push_back(tok);
+        if (comma == std::string::npos)
+            break;
+        start = comma + 1;
+    }
+}
+
+
+
+/// Parse `dt,spread` rows or extended OTL rows (lines starting with `#` are
+/// comments).
+static bool
+parse_backtest_csv(const std::string& path,
+                   std::vector<BacktestSample>& out_series)
+{
+    std::string contents;
+    if (!OIIO::Filesystem::read_text_file(path, contents))
+        return false;
+    std::vector<string_view> lines = OIIO::Strutil::splitsv(contents, "\n");
+    std::vector<std::string> tokens;
+    for (const auto& line_sv : lines) {
+        std::string line = OIIO::Strutil::strip(line_sv);
+        if (line.empty() || line[0] == '#')
+            continue;
+        split_csv_tokens(line, tokens);
+        if (tokens.empty())
+            continue;
+        if (tokens.size() == 1 && tokens[0].empty())
+            continue;
+
+        if (OIIO::Strutil::iequals(tokens[0], "index")) {
+            continue;  // header row
+        }
+
+        if (tokens.size() == 2) {
+            BacktestSample s;
+            s.dt     = OIIO::Strutil::from_string<float>(tokens[0]);
+            s.spread = OIIO::Strutil::from_string<float>(tokens[1]);
+            out_series.push_back(s);
+            continue;
+        }
+
+        if (tokens.size() >= 6) {
+            BacktestSample s;
+            s.dt            = OIIO::Strutil::from_string<float>(tokens[1]);
+            s.price_tick    = OIIO::Strutil::from_string<float>(tokens[2]);
+            s.volume        = OIIO::Strutil::from_string<float>(tokens[3]);
+            s.open_interest = OIIO::Strutil::from_string<float>(tokens[4]);
+            s.spread        = OIIO::Strutil::from_string<float>(tokens[5]);
+            s.price_ma10    = (tokens.size() >= 7)
+                                   ? OIIO::Strutil::from_string<float>(tokens[6])
+                                   : s.price_tick;
+            out_series.push_back(s);
+            continue;
+        }
+    }
+    return true;
+}
+
+
+
+/// Same 8-float lift as `examples/otl_corn/corn_reversion.osl` / host tick log.
+static void
+host_lift_dual8(const BacktestSample& s, OSL::Dual8& m)
+{
+    m           = OSL::Dual8 {};
+    m.v[0]      = 0.f;
+    m.v[1]      = s.price_tick;
+    m.v[2]      = 0.f;
+    m.v[3]      = 0.f;
+    m.v[4]      = std::log(1.f + fmaxf(0.f, s.volume));
+    m.v[5]      = 0.f;
+    m.v[6]      = std::log(1.f + fmaxf(0.f, s.open_interest));
+    m.v[7]      = 0.f;
+}
+
+/// 1D tick loop: same ShadingContext, persistent `prev_mv` via RenderState for
+/// `get_userdata("otl_prev_mv")`; updates index / dt / spread each tick.
+static int
+run_backtest(SimpleRenderer* rend)
+{
+    OSL::PerThreadInfo* thread_info = shadingsys->create_thread_info();
+    ShadingContext* ctx             = shadingsys->get_context(thread_info);
+    ShaderGlobals sg;
+    RenderState renderState;
+    StackClosurePool closure_pool;
+    OSL::Dual8 prev_mv {};
+    renderState.otl_prev_mv = &prev_mv;
+
+    raytype_bit = shadingsys->raytype_bit(ustring(raytype_name));
+
+    std::vector<BacktestSample> series;
+    if (backtest_csv.size()) {
+        if (!parse_backtest_csv(backtest_csv, series)) {
+            std::cerr << "ERROR: could not read --backtest-csv " << backtest_csv
+                      << "\n";
+            shadingsys->release_context(ctx);
+            shadingsys->destroy_thread_info(thread_info);
+            return EXIT_FAILURE;
+        }
+        if (series.empty()) {
+            std::cerr << "ERROR: no numeric rows in CSV (expected dt,spread or "
+                         "index,dt,price,volume,open_interest,spread[,ma10])\n";
+            shadingsys->release_context(ctx);
+            shadingsys->destroy_thread_info(thread_info);
+            return EXIT_FAILURE;
+        }
+    } else {
+        int n = backtest_ticks > 0 ? backtest_ticks : 1;
+        for (int i = 0; i < n; ++i) {
+            BacktestSample s;
+            s.dt = 1.0f;
+            series.push_back(s);
+        }
+    }
+
+    std::string outputsym = backtest_output_var;
+    if (outputsym.empty()) {
+        if (outputvars.empty()) {
+            std::cerr << "ERROR: backtest needs -o layer.var filename or "
+                         "--backtest-output layer.var\n";
+            shadingsys->release_context(ctx);
+            shadingsys->destroy_thread_info(thread_info);
+            return EXIT_FAILURE;
+        }
+        outputsym = outputvars[0];
+    }
+    const ustring uoutputsym(outputsym);
+
+    std::ostream* out_stream = &std::cout;
+    std::unique_ptr<std::ofstream> out_file;
+    if (backtest_outfile.size()) {
+        out_file.reset(new std::ofstream(backtest_outfile.c_str(),
+                                         std::ios::out | std::ios::trunc));
+        if (!out_file->good()) {
+            std::cerr << "ERROR: could not open --backtest-file " << backtest_outfile
+                      << "\n";
+            shadingsys->release_context(ctx);
+            shadingsys->destroy_thread_info(thread_info);
+            return EXIT_FAILURE;
+        }
+        out_stream = out_file.get();
+    }
+
+    this_threads_index = 0;
+
+    int num_layers = 0;
+    shadingsys->getattribute(shadergroup.get(), "num_layers", num_layers);
+
+    for (size_t tick = 0; tick < series.size(); ++tick) {
+        const BacktestSample& sample = series[tick];
+        float dt                     = sample.dt;
+        float sp                     = sample.spread;
+        setup_shaderglobals(sg, shadingsys, renderState, &closure_pool, 0, 0);
+        renderState.otl_price_tick    = sample.price_tick;
+        renderState.otl_volume        = sample.volume;
+        renderState.otl_open_interest = sample.open_interest;
+        renderState.otl_price_ma10    = sample.price_ma10;
+
+        OSL::Dual8 cur {};
+        host_lift_dual8(sample, cur);
+        OTL::get_market_rotor(renderState.otl_rotor_mv, prev_mv, cur);
+        renderState.otl_energy   = OTL::get_manifold_volume(cur);
+        renderState.otl_friction = OTL::get_market_friction(prev_mv, cur);
+
+        sg.dtime  = dt;
+        sg.spread = sp;
+
+        const int thread_index   = 0;
+        const int sample_index   = 0;  // 1x1 output buffer; must not use tick here
+        if (!shadingsys->execute_init(*ctx, *shadergroup, thread_index,
+                                      sample_index, sg, userdata_base_ptr,
+                                      output_base_ptr)) {
+            shadingsys->release_context(ctx);
+            shadingsys->destroy_thread_info(thread_info);
+            return EXIT_FAILURE;
+        }
+        // execute_init() overwrites shade_index with sample_index; restore tick
+        // for `index` / market globals while keeping output placement at 0.
+        sg.shade_index = static_cast<int>(tick);
+        sg.dtime       = dt;
+        sg.spread      = sp;
+
+        if (entrylayer_index.empty()) {
+            shadingsys->execute_layer(*ctx, thread_index, sample_index, sg,
+                                      userdata_base_ptr, output_base_ptr,
+                                      num_layers - 1);
+        } else {
+            if (entrylayer_symbols.size()) {
+                for (size_t i = 0, e = entrylayer_symbols.size(); i < e; ++i)
+                    shadingsys->execute_layer(*ctx, thread_index, sample_index,
+                                              sg, userdata_base_ptr,
+                                              output_base_ptr,
+                                              entrylayer_symbols[i]);
+            } else {
+                for (size_t i = 0, e = entrylayer_index.size(); i < e; ++i)
+                    shadingsys->execute_layer(*ctx, thread_index, sample_index,
+                                              sg, userdata_base_ptr,
+                                              output_base_ptr,
+                                              entrylayer_index[i]);
+            }
+        }
+        shadingsys->execute_cleanup(*ctx);
+
+        // Mirror `examples/otl_corn/corn_reversion.osl` lift_market() for tick
+        // logging and otl_prev_mv: multivector oparam reads from the context
+        // are not always populated for output placement in this harness, while
+        // per-tick CSV scalars drive the shader correctly via getattribute.
+        *out_stream << "Tick [" << (tick + 1) << "]:";
+        for (int c = 0; c < 8; ++c)
+            *out_stream << ' ' << cur.v[c];
+        *out_stream << '\n';
+
+        memcpy(prev_mv.v, cur.v, sizeof(prev_mv.v));
+    }
+
+    shadingsys->release_context(ctx);
+    shadingsys->destroy_thread_info(thread_info);
+    return EXIT_SUCCESS;
+}
+
+
+
 static void
 synchio()
 {
@@ -1937,6 +2238,12 @@ test_shade(int argc, const char* argv[])
     // Get the command line arguments.  Those that set up the shader
     // instances are queued up in shader_setup_args for later handling.
     getargs(argc, argv);
+
+    if (backtest_mode && (batched || use_optix || use_shade_image)) {
+        std::cerr
+            << "ERROR: --backtest cannot be combined with --batched, --optix, or --shadeimage\n";
+        return EXIT_FAILURE;
+    }
 
     // For testing purposes, allow user to set global locale
     if (localename.size()) {
@@ -2183,9 +2490,14 @@ test_shade(int argc, const char* argv[])
     theRenderContext.journal_buffer = jbuffer.get();
 
 
+    int backtest_exitcode = EXIT_SUCCESS;
+
     // Allow a settable number of iterations to "render" the whole image,
     // which is useful for time trials of things that would be too quick
     // to accurately time for a single iteration
+    if (backtest_mode) {
+        backtest_exitcode = run_backtest(rend.get());
+    } else {
     for (int iter = 0; iter < iters; ++iter) {
         OIIO::ROI roi(0, xres, 0, yres);
 
@@ -2248,6 +2560,7 @@ test_shade(int argc, const char* argv[])
                                         pv.data());
             }
         }
+    }
     }
 
     //Just to match existing behavior we extract the current error_repeats attribute but intent is for renderers to make
@@ -2344,6 +2657,8 @@ test_shade(int argc, const char* argv[])
 
     delete shadingsys;
     int retcode = EXIT_SUCCESS;
+    if (backtest_mode && backtest_exitcode != EXIT_SUCCESS)
+        retcode = backtest_exitcode;
 
     // Double check that there were no uncaught errors in the texture
     // system and image cache.

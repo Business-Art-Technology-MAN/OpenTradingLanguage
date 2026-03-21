@@ -426,6 +426,10 @@ OSLCompilerImpl::compile(string_view filename,
         return false;
     }
 
+    m_shader                = ASTNode::ref();
+    m_entry_keyword         = ustring();
+    m_pending_entry_keyword = ustring();
+
     std::vector<std::string> defines;
     std::vector<std::string> includepaths;
     m_cwd           = OIIO::Filesystem::current_path();
@@ -460,7 +464,8 @@ OSLCompilerImpl::compile(string_view filename,
             if (shader())
                 shader()->typecheck();
             else
-                errorfmt(ustring(), 0, "No shader function defined");
+                errorfmt(ustring(), 0,
+                         "No shader or Market Strategy entry point defined");
         }
 
         // Print the parse tree if there were no errors
@@ -526,8 +531,11 @@ OSLCompilerImpl::compile_buffer(string_view sourcecode, std::string& osobuffer,
     std::vector<std::string> includepaths;
     read_compile_options(options, defines, includepaths);
 
-    m_cwd           = OIIO::Filesystem::current_path();
-    m_main_filename = ustring(filename);
+    m_cwd                   = OIIO::Filesystem::current_path();
+    m_main_filename         = ustring(filename);
+    m_shader                = ASTNode::ref();
+    m_entry_keyword         = ustring();
+    m_pending_entry_keyword = ustring();
     clear_filecontents_cache();
 
     // Determine where the installed shader include directory is, and
@@ -552,7 +560,8 @@ OSLCompilerImpl::compile_buffer(string_view sourcecode, std::string& osobuffer,
             if (shader())
                 shader()->typecheck();
             else
-                errorfmt(ustring(), 0, "No shader function defined");
+                errorfmt(ustring(), 0,
+                         "No shader or Market Strategy entry point defined");
         }
 
         // Print the parse tree if there were no errors
@@ -651,6 +660,42 @@ struct GlobalTable {
 };
 
 
+const char*
+OSLCompilerImpl::entry_unit_name() const
+{
+    if (m_entry_keyword == "strategy" || m_entry_keyword == "market")
+        return "Market Strategy";
+    return "shader";
+}
+
+
+
+const char*
+OSLCompilerImpl::pending_entry_unit_name() const
+{
+    ustring k = m_pending_entry_keyword;
+    if (k.empty())
+        k = ustring("shader");
+    if (k == "strategy" || k == "market")
+        return "Market Strategy";
+    return "shader";
+}
+
+
+
+void
+OSLCompilerImpl::shader(ASTNode::ref s)
+{
+    if (!m_shader && s) {
+        m_entry_keyword = m_pending_entry_keyword;
+        if (m_entry_keyword.empty())
+            m_entry_keyword = ustring("shader");
+    }
+    m_shader = s;
+}
+
+
+
 void
 OSLCompilerImpl::initialize_globals()
 {
@@ -661,7 +706,11 @@ OSLCompilerImpl::initialize_globals()
         { "dPdu", TypeVector },     { "dPdv", TypeVector },
         { "Ps", TypePoint },        { "Ci", TypeSpec(TypeColor, true), false },
         { "time", TypeFloat },      { "dtime", TypeFloat },
-        { "dPdtime", TypeVector }
+        { "dPdtime", TypeVector },
+        // OTL: market execution context (aliases + spread; see ShaderGlobals)
+        { "index", TypeInt },
+        { "dt", TypeFloat },
+        { "spread", TypeFloat },
     };
 
     for (auto& g : globals) {
