@@ -36,6 +36,28 @@ bool ManifestLoader::parseJson(std::string_view json_text)
             }
         }
 
+        if (j.contains("nodes") && j["nodes"].is_array()) {
+            for (const auto& n : j["nodes"]) {
+                ManifestNode mn;
+                mn.id         = n.value("id", "");
+                mn.family     = n.value("family", "");
+                mn.node_type  = n.value("node_type", "");
+                mn.scope      = n.value("scope", "");
+                if (n.contains("osl_file") && !n["osl_file"].is_null()) {
+                    if (n["osl_file"].is_string())
+                        mn.osl_file = n["osl_file"].get<std::string>();
+                }
+                if (n.contains("params") && n["params"].is_object()) {
+                    for (auto it = n["params"].begin(); it != n["params"].end();
+                         ++it) {
+                        if (it.value().is_string())
+                            mn.params[it.key()] = it.value().get<std::string>();
+                    }
+                }
+                view_.nodes.push_back(std::move(mn));
+            }
+        }
+
         if (j.contains("getattribute_bindings")
             && j["getattribute_bindings"].is_array()) {
             for (const auto& b : j["getattribute_bindings"]) {

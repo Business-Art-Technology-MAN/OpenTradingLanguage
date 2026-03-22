@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # https://github.com/AcademySoftwareFoundation/OpenShadingLanguage
 
+option (OSL_BUILD_OTL_CORE "Build OTL_Core manifest runner (Market Lab CSV→OSL)" ON)
+
 # The 'testshade' executable
 set ( testshade_srcs
       testshade.cpp
@@ -140,4 +142,53 @@ if (NOT CODECOV)
                                ${CMAKE_DL_LIBS} )
     install (TARGETS testshade_dso RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} )
     osl_optix_target(libtestshade)
+
+    # OTL_Core: manifest JSON + CSV row loop + OSL.
+    # Compiles simplerend.cpp here because SimpleRenderer/register_closures are not
+    # exported from the libtestshade shared object (hidden symbols).
+    if (OSL_BUILD_OTL_CORE)
+        include (GNUInstallDirs)
+        include (FetchContent)
+        set (JSON_BuildTests OFF CACHE INTERNAL "")
+        set (JSON_Install OFF CACHE INTERNAL "")
+        FetchContent_Declare (
+            nlohmann_json
+            GIT_REPOSITORY https://github.com/nlohmann/json.git
+            GIT_TAG v3.11.3
+            GIT_SHALLOW TRUE
+        )
+        FetchContent_MakeAvailable (nlohmann_json)
+
+        add_executable (
+            OTL_Core
+            ${CMAKE_SOURCE_DIR}/src/otl_core/main.cpp
+            ${CMAKE_SOURCE_DIR}/src/otl_core/otl_run.cpp
+            ${CMAKE_SOURCE_DIR}/src/otl_core/otl_market_renderer.cpp
+            ${CMAKE_SOURCE_DIR}/src/otl_bridge/ManifestLoader.cpp
+            simplerend.cpp
+        )
+        target_include_directories (
+            OTL_Core
+            PRIVATE
+                ${CMAKE_SOURCE_DIR}/src
+                ${CMAKE_BINARY_DIR}/include
+                ${CMAKE_CURRENT_SOURCE_DIR}
+                ${IMATH_INCLUDES}
+        )
+        target_include_directories (OTL_Core BEFORE PRIVATE ${OpenImageIO_INCLUDES})
+        target_link_libraries (
+            OTL_Core
+            PRIVATE
+                oslexec
+                oslquery
+                oslcomp
+                OpenImageIO::OpenImageIO
+                nlohmann_json::nlohmann_json
+        )
+        set_property (TARGET OTL_Core PROPERTY OUTPUT_NAME OTL_Core)
+        # So `build/bin/oslc` exists when developers compile shaders for manifests.
+        add_dependencies (OTL_Core oslc)
+        install (TARGETS OTL_Core RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+        osl_optix_target(OTL_Core)
+    endif ()
 endif ()

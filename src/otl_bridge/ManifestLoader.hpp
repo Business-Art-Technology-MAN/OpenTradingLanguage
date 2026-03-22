@@ -30,10 +30,22 @@ struct ProbeTarget {
     bool log{true};
 };
 
+/// Per-node metadata from `ExecutionManifest.nodes` (Python `ManifestNode`).
+struct ManifestNode {
+    std::string id;
+    std::string family;
+    std::string node_type;
+    std::string scope;
+    std::string osl_file;  ///< empty if not an OSL node
+    /// Node parameter bag (e.g. `price_volume_time_stream` → name used in getattribute).
+    std::unordered_map<std::string, std::string> params;
+};
+
 struct ExecutionManifestView {
     std::string strategy_name;
     std::string version;
     std::vector<std::string> execution_order;
+    std::vector<ManifestNode> nodes;
     std::vector<GetAttributeBinding> getattribute_bindings;
     /// data_provider node id -> resolved path string (from UMS params.data_path)
     std::unordered_map<std::string, std::string> data_sources;
@@ -68,6 +80,7 @@ public:
     {
         return view_.data_sources;
     }
+    const std::vector<ManifestNode>& nodes() const { return view_.nodes; }
 
     std::vector<const GetAttributeBinding*>
     bindingsForShader(std::string_view shader_node_id) const;

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // OTL_Core — execution manifest runner for MarketLab (Run Backtest → OTL_Core).
 
+#include "otl_run.hpp"
+
 #include <otl_bridge/ManifestLoader.hpp>
 
 #include <fstream>
@@ -25,8 +27,8 @@ usage(std::ostream& o)
 {
     o << "OTL_Core — Open Trading Language execution manifest runner\n"
       << "Usage: OTL_Core --manifest <path.json>\n"
-      << "  Reads ExecutionManifest JSON (from MarketLab graph_engine) and logs\n"
-      << "  strategy metadata, data_sources, and probe_targets to stdout.\n";
+      << "  Parses ExecutionManifest JSON, prints summary, then runs CSV→OSL\n"
+      << "  when the manifest includes nodes[].osl_file and data_sources.\n";
 }
 
 int
@@ -99,11 +101,24 @@ main(int argc, char** argv)
             std::cout << "[PROBE] probe=" << p.probe_node_id << " <- "
                       << p.upstream_node_id << "." << p.source_socket
                       << " -> " << p.sink_socket << "\n";
-            std::cout << "        stream_id=\"" << stream_id
-                      << "\" (bind this channel after upstream node runs; multivector "
-                         "values require OSL execution)\n";
+            std::cout << "        stream_id=\"" << stream_id << "\"\n";
         }
     }
 
+    std::cout << "\n── OTL row loop (CSV → OSL) ──\n";
+    otl::MarketShadingRun run;
+    int rc = run.init(manifest_path, v);
+    if (rc == 2) {
+        std::cout << "(no osl_file in manifest nodes — manifest summary only)\n";
+        return 0;
+    }
+    if (rc != 0)
+        return rc;
+
+    for (size_t row = 0; row < run.row_count(); ++row) {
+        rc = run.execute_tick(row);
+        if (rc != 0)
+            return rc;
+    }
     return 0;
 }
