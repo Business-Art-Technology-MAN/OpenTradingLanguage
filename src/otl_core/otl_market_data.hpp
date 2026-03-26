@@ -5,9 +5,11 @@
 
 namespace otl {
 
-/// Current market row: maps to OSL vector3 as (close, volume, open_interest).
-/// "close" is the tick / last price column; "open_interest" is the futures OI field.
+/// Current market row: maps to OSL vector3.
+/// Legacy corn CSV: (close, volume, open_interest).
+/// Market Lab 3-column CSV: set `unix_ts` nonzero → vector3 is (unix_ts, close, volume).
 struct MarketDataRow {
+    float unix_ts       = 0.f;
     float close         = 0.f;
     float volume        = 0.f;
     float open_interest = 0.f;

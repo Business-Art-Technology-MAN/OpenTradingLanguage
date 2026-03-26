@@ -38,6 +38,7 @@ namespace {
 struct BacktestSample {
     float dt            = 1.f;
     float spread        = 0.f;
+    float unix_ts       = 0.f;  ///< nonzero → Market Lab 3-col row; drives vector3 layout
     float price_tick    = 0.f;
     float volume        = 0.f;
     float open_interest = 0.f;
@@ -90,6 +91,20 @@ parse_backtest_csv(const std::string& path, std::vector<BacktestSample>& out_ser
             BacktestSample s;
             s.dt     = OIIO::Strutil::from_string<float>(tokens[0]);
             s.spread = OIIO::Strutil::from_string<float>(tokens[1]);
+            out_series.push_back(s);
+            continue;
+        }
+
+        // Market Lab: unix timestamp, price, volume (no header; 3 columns).
+        if (tokens.size() == 3) {
+            BacktestSample s;
+            s.unix_ts    = OIIO::Strutil::from_string<float>(tokens[0]);
+            s.price_tick = OIIO::Strutil::from_string<float>(tokens[1]);
+            s.volume     = OIIO::Strutil::from_string<float>(tokens[2]);
+            s.dt         = 1.f;
+            s.spread     = 0.f;
+            s.open_interest = 0.f;
+            s.price_ma10    = s.price_tick;
             out_series.push_back(s);
             continue;
         }
@@ -479,14 +494,22 @@ MarketShadingRun::execute_tick(size_t tick_index)
     im.sg.spread = sp;
 
     MarketDataRow row;
+    row.unix_ts       = sample.unix_ts;
     row.close         = sample.price_tick;
     row.volume        = sample.volume;
     row.open_interest = sample.open_interest;
     im.rend.set_current_row(row);
 
-    const float px = row.close;
-    const float py = row.volume;
-    const float pz = row.open_interest;
+    float px, py, pz;
+    if (row.unix_ts != 0.f) {
+        px = row.unix_ts;
+        py = row.close;
+        pz = row.volume;
+    } else {
+        px = row.close;
+        py = row.volume;
+        pz = row.open_interest;
+    }
 
     // Register every stream key the shader may pass to getattribute(). Bindings use
     // graph stream_id (e.g. Corn_data_Feed__output); node params may still name a
