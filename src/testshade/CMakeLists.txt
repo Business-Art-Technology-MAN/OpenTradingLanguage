@@ -163,6 +163,7 @@ if (NOT CODECOV)
             OTL_Core
             ${CMAKE_SOURCE_DIR}/src/otl_core/main.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_core/otl_run.cpp
+            ${CMAKE_SOURCE_DIR}/src/otl_core/otl_market_series.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_core/otl_market_renderer.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_bridge/ManifestLoader.cpp
             simplerend.cpp
@@ -171,6 +172,7 @@ if (NOT CODECOV)
             OTL_Core
             PRIVATE
                 ${CMAKE_SOURCE_DIR}/src
+                ${CMAKE_SOURCE_DIR}/src/include
                 ${CMAKE_BINARY_DIR}/include
                 ${CMAKE_CURRENT_SOURCE_DIR}
                 ${IMATH_INCLUDES}

@@ -23,6 +23,9 @@
 
 #include <OSL/oslconfig.h>
 
+// Host ↔ shader I/O contracts (tick feeds, per-tick outputs) for external orchestration:
+//   #include <OTL/otl_host_io.h>
+
 namespace OTL {
 
 /// Opaque documentation typedef for a strategy instance in a host graph.

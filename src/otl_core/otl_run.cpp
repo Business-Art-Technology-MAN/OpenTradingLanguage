@@ -35,99 +35,8 @@ using namespace OSL;
 
 namespace {
 
-struct BacktestSample {
-    float dt            = 1.f;
-    float spread        = 0.f;
-    float unix_ts       = 0.f;  ///< nonzero → Market Lab 3-col row; drives vector3 layout
-    float price_tick    = 0.f;
-    float volume        = 0.f;
-    float open_interest = 0.f;
-    float price_ma10    = 0.f;
-};
-
 void
-split_csv_tokens(const std::string& line, std::vector<std::string>& tokens)
-{
-    tokens.clear();
-    size_t start = 0;
-    while (start <= line.size()) {
-        size_t comma = line.find(',', start);
-        std::string tok = (comma == std::string::npos)
-                              ? line.substr(start)
-                              : line.substr(start, comma - start);
-        tok = OIIO::Strutil::strip(tok);
-        if (tok.size() >= 2 && tok.front() == '"' && tok.back() == '"')
-            tok = tok.substr(1, tok.size() - 2);
-        tokens.push_back(tok);
-        if (comma == std::string::npos)
-            break;
-        start = comma + 1;
-    }
-}
-
-bool
-parse_backtest_csv(const std::string& path, std::vector<BacktestSample>& out_series)
-{
-    std::string contents;
-    if (!OIIO::Filesystem::read_text_file(path, contents))
-        return false;
-    std::vector<string_view> lines = OIIO::Strutil::splitsv(contents, "\n");
-    std::vector<std::string> tokens;
-    for (const auto& line_sv : lines) {
-        std::string line = OIIO::Strutil::strip(line_sv);
-        if (line.empty() || line[0] == '#')
-            continue;
-        split_csv_tokens(line, tokens);
-        if (tokens.empty())
-            continue;
-        if (tokens.size() == 1 && tokens[0].empty())
-            continue;
-
-        if (OIIO::Strutil::iequals(tokens[0], "index")) {
-            continue;
-        }
-
-        if (tokens.size() == 2) {
-            BacktestSample s;
-            s.dt     = OIIO::Strutil::from_string<float>(tokens[0]);
-            s.spread = OIIO::Strutil::from_string<float>(tokens[1]);
-            out_series.push_back(s);
-            continue;
-        }
-
-        // Market Lab: unix timestamp, price, volume (no header; 3 columns).
-        if (tokens.size() == 3) {
-            BacktestSample s;
-            s.unix_ts    = OIIO::Strutil::from_string<float>(tokens[0]);
-            s.price_tick = OIIO::Strutil::from_string<float>(tokens[1]);
-            s.volume     = OIIO::Strutil::from_string<float>(tokens[2]);
-            s.dt         = 1.f;
-            s.spread     = 0.f;
-            s.open_interest = 0.f;
-            s.price_ma10    = s.price_tick;
-            out_series.push_back(s);
-            continue;
-        }
-
-        if (tokens.size() >= 6) {
-            BacktestSample s;
-            s.dt            = OIIO::Strutil::from_string<float>(tokens[1]);
-            s.price_tick    = OIIO::Strutil::from_string<float>(tokens[2]);
-            s.volume        = OIIO::Strutil::from_string<float>(tokens[3]);
-            s.open_interest = OIIO::Strutil::from_string<float>(tokens[4]);
-            s.spread        = OIIO::Strutil::from_string<float>(tokens[5]);
-            s.price_ma10    = (tokens.size() >= 7)
-                                  ? OIIO::Strutil::from_string<float>(tokens[6])
-                                  : s.price_tick;
-            out_series.push_back(s);
-            continue;
-        }
-    }
-    return true;
-}
-
-void
-host_lift_dual8(const BacktestSample& s, OSL::Dual8& m)
+host_lift_dual8(const otl::TickSample& s, OSL::Dual8& m)
 {
     m           = OSL::Dual8 {};
     m.v[0]      = 0.f;
@@ -286,9 +195,12 @@ namespace otl {
 struct MarketShadingRun::Impl {
     const ExecutionManifestView* view = nullptr;
     const ManifestNode* shader_node = nullptr;
-    std::vector<BacktestSample> series;
+    std::unique_ptr<InMemoryMarketSeriesSource> csv_owned;
+    const IMarketSeriesSource* series_source = nullptr;
+    ITickShaderSink* output_sink = nullptr;
     std::string out_param_name;
     TypeDesc out_type {};
+    int out_n_floats = 0;
     OIIO::TextureSystem* texturesys = nullptr;
     ShadingSystem* shadingsys = nullptr;
     OTLMarketRenderer rend;
@@ -338,8 +250,16 @@ MarketShadingRun::shutdown_impl()
 int
 MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& view)
 {
+    return init(manifest_path, view, MarketShadingInitOptions {});
+}
+
+int
+MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& view,
+                       const MarketShadingInitOptions& opts)
+{
     impl_ = std::make_unique<Impl>();
-    impl_->view = &view;
+    impl_->view         = &view;
+    impl_->output_sink  = opts.output_sink;
 
     impl_->shader_node = find_otl_shader_node(view.nodes);
     if (!impl_->shader_node) {
@@ -348,34 +268,52 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
         return 2;
     }
 
-    std::string feed_key = "corn_data_feeder";
-    if (!view.data_sources.count(feed_key)) {
-        if (view.data_sources.empty()) {
-            std::cerr << "OTL_Core: data_sources empty — need CSV path.\n";
+    std::filesystem::path manifest_dir = std::filesystem::path(manifest_path).parent_path();
+
+    if (opts.series_source) {
+        impl_->series_source = opts.series_source;
+    } else {
+        std::string feed_key = "corn_data_feeder";
+        if (!view.data_sources.count(feed_key)) {
+            if (view.data_sources.empty()) {
+                std::cerr << "OTL_Core: data_sources empty — need CSV path or series_source.\n";
+                impl_.reset();
+                return 1;
+            }
+            feed_key = view.data_sources.begin()->first;
+            std::cout << "OTL_Core: using data_sources[\"" << feed_key
+                      << "\"] (corn_data_feeder not found)\n";
+        }
+
+        std::string csv_rel = view.data_sources.at(feed_key);
+        std::filesystem::path csv_path = resolve_manifest_relative_path(manifest_dir, csv_rel);
+        std::error_code ec;
+        std::filesystem::path csv_canon = std::filesystem::weakly_canonical(csv_path, ec);
+        if (!ec)
+            csv_path = csv_canon;
+        std::string csv_str = csv_path.string();
+
+        impl_->csv_owned = std::make_unique<InMemoryMarketSeriesSource>();
+        std::string csv_err;
+        if (!impl_->csv_owned->load_from_backtest_csv(csv_str, &csv_err)) {
+            std::cerr << "OTL_Core: could not load CSV: " << csv_str;
+            if (!csv_err.empty())
+                std::cerr << " (" << csv_err << ")";
+            std::cerr << '\n';
             impl_.reset();
             return 1;
         }
-        feed_key = view.data_sources.begin()->first;
-        std::cout << "OTL_Core: using data_sources[\"" << feed_key << "\"] (corn_data_feeder not "
-                     "found)\n";
+        impl_->series_source = impl_->csv_owned.get();
+
+        std::cout << "OTL_Core: CSV " << csv_str << " — " << impl_->series_source->tick_count()
+                  << " row(s)\n";
     }
 
-    std::string csv_rel = view.data_sources.at(feed_key);
-    std::filesystem::path manifest_dir = std::filesystem::path(manifest_path).parent_path();
-    std::filesystem::path csv_path = resolve_manifest_relative_path(manifest_dir, csv_rel);
-    std::error_code ec;
-    std::filesystem::path csv_canon = std::filesystem::weakly_canonical(csv_path, ec);
-    if (!ec)
-        csv_path = csv_canon;
-    std::string csv_str = csv_path.string();
-
-    if (!parse_backtest_csv(csv_str, impl_->series) || impl_->series.empty()) {
-        std::cerr << "OTL_Core: could not parse CSV or no rows: " << csv_str << '\n';
+    if (!impl_->series_source || impl_->series_source->tick_count() == 0) {
+        std::cerr << "OTL_Core: tick series is empty.\n";
         impl_.reset();
         return 1;
     }
-
-    std::cout << "OTL_Core: CSV " << csv_str << " — " << impl_->series.size() << " row(s)\n";
 
     Mshad.makeIdentity();
     Mshad.translate(Vec3(1.0f, 0.0f, 0.0f));
@@ -390,7 +328,6 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
     impl_->rend.init_shadingsys(impl_->shadingsys);
     register_closures(impl_->shadingsys);
 
-    std::string shader_path = manifest_dir.string();
     std::string cwd = std::filesystem::current_path().string();
     std::string shader_searchpath
         = build_shader_searchpath(manifest_dir, impl_->shader_node->osl_file, cwd);
@@ -408,8 +345,6 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
     impl_->thread_info = impl_->shadingsys->create_thread_info();
     impl_->ctx         = impl_->shadingsys->get_context(impl_->thread_info);
 
-    // Match testshade: add_symlocs (output placement) *before* optimize_group / JIT.
-    // Optimizing first would JIT without output bindings and execute() can fail at tick 0.
     OSLQuery q = impl_->shadingsys->oslquery(*impl_->group, 0);
     for (size_t i = 0; i < q.nparams(); ++i) {
         const OSLQuery::Parameter* p = q.getparam(i);
@@ -429,6 +364,8 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
         shutdown_impl();
         return 1;
     }
+
+    impl_->out_n_floats = (int)impl_->out_type.basevalues();
 
     std::string out_full
         = std::string(impl_->shader_node->id) + "." + impl_->out_param_name;
@@ -459,22 +396,43 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
     return 0;
 }
 
+const char*
+MarketShadingRun::output_layer_id() const
+{
+    return (impl_ && impl_->shader_node) ? impl_->shader_node->id.c_str() : "";
+}
+
+const char*
+MarketShadingRun::output_param_name() const
+{
+    return impl_ ? impl_->out_param_name.c_str() : "";
+}
+
+int
+MarketShadingRun::output_float_components() const
+{
+    return impl_ ? impl_->out_n_floats : 0;
+}
+
 size_t
 MarketShadingRun::row_count() const
 {
-    return impl_ ? impl_->series.size() : 0;
+    return impl_ && impl_->series_source ? impl_->series_source->tick_count() : 0;
 }
 
 int
 MarketShadingRun::execute_tick(size_t tick_index)
 {
-    if (!impl_ || tick_index >= impl_->series.size())
+    if (!impl_ || !impl_->series_source
+        || tick_index >= impl_->series_source->tick_count())
         return 1;
 
-    Impl& im                   = *impl_;
-    const BacktestSample& sample = im.series[tick_index];
-    float dt                     = sample.dt;
-    float sp                     = sample.spread;
+    Impl& im = *impl_;
+    TickSample sample;
+    im.series_source->tick_at(tick_index, sample);
+
+    float dt = sample.dt;
+    float sp = sample.spread;
 
     otl_setup_shaderglobals(im.sg, im.shadingsys, im.renderState, &im.closure_pool,
                             static_cast<int>(tick_index));
@@ -511,9 +469,6 @@ MarketShadingRun::execute_tick(size_t tick_index)
         pz = row.open_interest;
     }
 
-    // Register every stream key the shader may pass to getattribute(). Bindings use
-    // graph stream_id (e.g. Corn_data_Feed__output); node params may still name a
-    // template default (e.g. btc_feed__output) — register both so OSL finds the row.
     std::unordered_set<std::string> stream_keys_seen;
     auto bind_stream = [&](const std::string& key) {
         if (!stream_id_shape(key))
@@ -553,6 +508,17 @@ MarketShadingRun::execute_tick(size_t tick_index)
     memcpy(im.prev_mv.v, cur.v, sizeof(im.prev_mv.v));
 
     float* mv = static_cast<float*>(im.obuf->pixeladdr(0, 0));
+
+    if (im.output_sink) {
+        ShaderTickOutput out {};
+        out.tick_index             = tick_index;
+        out.layer_id               = im.shader_node->id.c_str();
+        out.output_param_name      = im.out_param_name.c_str();
+        out.num_float_components   = im.out_n_floats;
+        out.values                 = mv;
+        im.output_sink->on_tick(out);
+    }
+
     for (const auto& pt : im.view->probe_targets) {
         if (!pt.log)
             continue;
@@ -560,8 +526,8 @@ MarketShadingRun::execute_tick(size_t tick_index)
             continue;
         if (pt.source_socket != im.out_param_name)
             continue;
-        std::cout << "[PROBE: " << im.shader_node->id << "] MV(";
-        for (int c = 0; c < 8; ++c) {
+        std::cout << "[PROBE: " << im.shader_node->id << "] out(";
+        for (int c = 0; c < im.out_n_floats; ++c) {
             if (c)
                 std::cout << ", ";
             std::cout << mv[c];
@@ -575,8 +541,15 @@ MarketShadingRun::execute_tick(size_t tick_index)
 int
 run_manifest_shading(const char* manifest_path, const ExecutionManifestView& view)
 {
+    return run_manifest_shading(manifest_path, view, MarketShadingInitOptions {});
+}
+
+int
+run_manifest_shading(const char* manifest_path, const ExecutionManifestView& view,
+                     const MarketShadingInitOptions& opts)
+{
     MarketShadingRun run;
-    int rc = run.init(manifest_path, view);
+    int rc = run.init(manifest_path, view, opts);
     if (rc != 0)
         return rc;
     for (size_t i = 0; i < run.row_count(); ++i) {

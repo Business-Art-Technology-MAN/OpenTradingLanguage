@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // One CSV row exposed to OTLMarketRenderer / getattribute (stream vector3).
+// Full per-tick feed state (including dt, spread, MA) lives in <OTL/otl_host_io.h> (TickSample).
 
 #pragma once
 
