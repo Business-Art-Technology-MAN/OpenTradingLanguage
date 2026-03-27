@@ -164,6 +164,8 @@ if (NOT CODECOV)
             ${CMAKE_SOURCE_DIR}/src/otl_core/main.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_core/otl_run.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_core/otl_market_series.cpp
+            ${CMAKE_SOURCE_DIR}/src/otl_core/otl_csv_sink.cpp
+            ${CMAKE_SOURCE_DIR}/src/otl_core/otl_alignment.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_core/otl_market_renderer.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_bridge/ManifestLoader.cpp
             simplerend.cpp

@@ -254,6 +254,19 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
 }
 
 int
+MarketShadingRun::init(const char* manifest_path, const MarketRunContext& ctx)
+{
+    if (!ctx.view) {
+        std::cerr << "OTL_Core: MarketRunContext.view is null.\n";
+        return 1;
+    }
+    int rc = init(manifest_path, *ctx.view, ctx.io);
+    if (ctx.recorder)
+        ctx.recorder->on_init_complete(rc, manifest_path);
+    return rc;
+}
+
+int
 MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& view,
                        const MarketShadingInitOptions& opts)
 {
@@ -516,6 +529,13 @@ MarketShadingRun::execute_tick(size_t tick_index)
         out.output_param_name      = im.out_param_name.c_str();
         out.num_float_components   = im.out_n_floats;
         out.values                 = mv;
+        out.feed_unix_ts           = sample.unix_ts;
+        out.feed_price             = sample.price_tick;
+        out.feed_volume            = sample.volume;
+        out.feed_open_interest     = sample.open_interest;
+        out.feed_dt                = sample.dt;
+        out.feed_spread            = sample.spread;
+        out.feed_price_ma10        = sample.price_ma10;
         im.output_sink->on_tick(out);
     }
 
@@ -550,6 +570,21 @@ run_manifest_shading(const char* manifest_path, const ExecutionManifestView& vie
 {
     MarketShadingRun run;
     int rc = run.init(manifest_path, view, opts);
+    if (rc != 0)
+        return rc;
+    for (size_t i = 0; i < run.row_count(); ++i) {
+        rc = run.execute_tick(i);
+        if (rc != 0)
+            return rc;
+    }
+    return 0;
+}
+
+int
+run_manifest_shading(const char* manifest_path, const MarketRunContext& ctx)
+{
+    MarketShadingRun run;
+    int rc = run.init(manifest_path, ctx);
     if (rc != 0)
         return rc;
     for (size_t i = 0; i < run.row_count(); ++i) {

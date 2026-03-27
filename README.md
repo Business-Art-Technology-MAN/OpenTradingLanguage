@@ -607,6 +607,15 @@ all with compatible licenses:
 * [IlmBase](http://www.openexr.com)
 * [LLVM Compiler Infrastructure](http://llvm.org)
 
+Open Trading Language (OTL) extension
+---------------------------------------
+
+This fork adds Geometric Algebra helpers, the **`OTL_Core`** manifest runner (strategy shaders,
+tick loop, optional signals CSV), and host I/O types under `src/include/OTL/`. See
+**`docs/OTL_IO_CONTRACTS.md`**, **`docs/OTL_LAYERED_IO_ARCHITECTURE_PROMPT.md`**, and
+**`docs/OTL_IMPLEMENTATION_STATUS.md`**. Upstream OSL remains
+[AcademySoftwareFoundation/OpenShadingLanguage](https://github.com/AcademySoftwareFoundation/OpenShadingLanguage).
+
 OSL's documentation incorporates parts of [Markdeep](https://casual-effects.com/markdeep/)
 (c) 2015-2016, Morgan McGuire, and [highlight.js](https://highlightjs.org/)
 (c) 2006, Ivan Sagalaev, both distributed under BSD licenses.

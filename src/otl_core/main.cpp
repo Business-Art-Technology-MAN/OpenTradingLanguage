@@ -3,10 +3,13 @@
 
 #include "otl_run.hpp"
 
+#include <OTL/otl_csv_sink.h>
+
 #include <otl_bridge/ManifestLoader.hpp>
 
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -26,7 +29,10 @@ static void
 usage(std::ostream& o)
 {
     o << "OTL_Core — Open Trading Language execution manifest runner\n"
-      << "Usage: OTL_Core --manifest <path.json>\n"
+      << "Usage: OTL_Core --manifest <path.json> [options]\n"
+      << "Options:\n"
+      << "  --output-signals <path.csv>   Write per-tick shader outputs + feed columns (UTF-8 CSV)\n"
+      << "  --output-csv <path.csv>       Alias for --output-signals\n"
       << "  Parses ExecutionManifest JSON, prints summary, then runs CSV→OSL\n"
       << "  when the manifest includes nodes[].osl_file and data_sources.\n";
 }
@@ -34,7 +40,8 @@ usage(std::ostream& o)
 int
 main(int argc, char** argv)
 {
-    const char* manifest_path = nullptr;
+    const char* manifest_path     = nullptr;
+    const char* output_signals_path = nullptr;
     for (int i = 1; i < argc; ++i) {
         std::string_view a(argv[i]);
         if (a == "--manifest" && i + 1 < argc) {
@@ -43,6 +50,18 @@ main(int argc, char** argv)
         }
         if (a.rfind("--manifest=", 0) == 0) {
             manifest_path = argv[i] + 11;
+            continue;
+        }
+        if ((a == "--output-signals" || a == "--output-csv") && i + 1 < argc) {
+            output_signals_path = argv[++i];
+            continue;
+        }
+        if (a.rfind("--output-signals=", 0) == 0) {
+            output_signals_path = argv[i] + 17;
+            continue;
+        }
+        if (a.rfind("--output-csv=", 0) == 0) {
+            output_signals_path = argv[i] + 13;
             continue;
         }
         if (a == "-h" || a == "--help") {
@@ -106,8 +125,22 @@ main(int argc, char** argv)
     }
 
     std::cout << "\n── OTL row loop (CSV → OSL) ──\n";
+
+    std::unique_ptr<otl::CsvTickShaderSink> csv_sink;
+    otl::MarketShadingInitOptions init_opts;
+    if (output_signals_path && output_signals_path[0]) {
+        std::string err;
+        csv_sink = std::make_unique<otl::CsvTickShaderSink>(output_signals_path, &err);
+        if (!csv_sink->ok()) {
+            std::cerr << "OTL_Core: " << err << ": " << output_signals_path << '\n';
+            return 1;
+        }
+        init_opts.output_sink = csv_sink.get();
+        std::cout << "OTL_Core: writing signals CSV → " << output_signals_path << '\n';
+    }
+
     otl::MarketShadingRun run;
-    int rc = run.init(manifest_path, v);
+    int rc = csv_sink ? run.init(manifest_path, v, init_opts) : run.init(manifest_path, v);
     if (rc == 2) {
         std::cout << "(no osl_file in manifest nodes — manifest summary only)\n";
         return 0;

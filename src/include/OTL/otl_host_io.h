@@ -26,13 +26,22 @@ struct TickSample {
 };
 
 /// Primary shader layer output for one tick (flattened floats; layout matches OSL output).
-/// Pointers are valid only for the duration of ITickShaderSink::on_tick.
+/// `values` is valid only for the duration of ITickShaderSink::on_tick.
+/// Feed fields mirror the current `TickSample` so exporters can write one CSV without a
+/// second join (position/P&L remain outside OTL).
 struct ShaderTickOutput {
     size_t tick_index = 0;
     const char* layer_id            = nullptr;
     const char* output_param_name   = nullptr;
     int num_float_components        = 0;
     const float* values             = nullptr;
+    float feed_unix_ts       = 0.f;
+    float feed_price         = 0.f;
+    float feed_volume        = 0.f;
+    float feed_open_interest = 0.f;
+    float feed_dt            = 0.f;
+    float feed_spread        = 0.f;
+    float feed_price_ma10    = 0.f;
 };
 
 /// Abstract time series: external code may wrap databases, simulators, or merged feeds.

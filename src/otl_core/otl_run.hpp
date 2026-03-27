@@ -6,6 +6,7 @@
 #include "otl_market_data.hpp"
 
 #include <OTL/otl_host_io.h>
+#include <OTL/otl_market_context.h>
 
 #include <cstddef>
 #include <memory>
@@ -30,6 +31,10 @@ public:
     int init(const char* manifest_path, const ExecutionManifestView& view,
              const MarketShadingInitOptions& opts);
 
+    /// Same as `init(path, *ctx.view, ctx.io)` then `IRunRecorder::on_init_complete` if set.
+    /// `ctx.view` must be non-null and outlive the run.
+    int init(const char* manifest_path, const MarketRunContext& ctx);
+
     size_t row_count() const;
     int execute_tick(size_t tick_index);
 
@@ -48,5 +53,7 @@ int run_manifest_shading(const char* manifest_path, const ExecutionManifestView&
 
 int run_manifest_shading(const char* manifest_path, const ExecutionManifestView& view,
                          const MarketShadingInitOptions& opts);
+
+int run_manifest_shading(const char* manifest_path, const MarketRunContext& ctx);
 
 }  // namespace otl
