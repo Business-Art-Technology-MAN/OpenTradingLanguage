@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: BSD-3-Clause
+
+import json
+from pathlib import Path
+
+from marketlab.graph import (
+    GraphDocument,
+    GraphNode,
+    compile_graph_to_manifest,
+    graph_document_from_dict,
+    manifest_to_graph,
+)
+from marketlab.manifest import execution_manifest_from_dict
+
+
+def test_compile_and_roundtrip_graph():
+    doc = GraphDocument(
+        graph_version="1",
+        strategy_name="s",
+        version="1",
+        execution_order=["f1", "n1"],
+        nodes=[
+            GraphNode("f1", "feed", {"csv_path": "a.csv"}),
+            GraphNode(
+                "n1",
+                "shader",
+                {
+                    "family": "shader",
+                    "node_type": "surface",
+                    "scope": "global",
+                    "osl_file": "x.osl",
+                },
+            ),
+        ],
+    )
+    m = compile_graph_to_manifest(doc)
+    assert m.strategy_name == "s"
+    assert m.execution_order == ["f1", "n1"]
+    assert m.data_sources == {"f1": "a.csv"}
+    assert len(m.nodes) == 1
+    assert m.nodes[0].id == "n1"
+    assert m.nodes[0].osl_file == "x.osl"
+
+    back = manifest_to_graph(m)
+    assert back == doc
+
+
+def test_graph_json_parse_and_dict_roundtrip():
+    raw = {
+        "graph_version": "1",
+        "strategy_name": "g",
+        "version": "2",
+        "execution_order": ["feed_a"],
+        "nodes": [{"id": "feed_a", "type": "feed", "params": {"csv_path": "z.csv"}}],
+        "edges": [],
+    }
+    doc = graph_document_from_dict(raw)
+    d2 = doc.to_dict()
+    assert d2["graph_version"] == "1"
+    assert d2["nodes"][0]["type"] == "feed"
+
+
+def test_minimal_fixture_manifest_graph_roundtrip():
+    p = Path(__file__).resolve().parent.parent / "testdata" / "minimal_manifest.json"
+    data = json.loads(p.read_text(encoding="utf-8"))
+    m = execution_manifest_from_dict(data)
+    g = manifest_to_graph(m)
+    m2 = compile_graph_to_manifest(g)
+    assert m2 == m
+
+
+def test_registry_rejects_unknown_type():
+    doc = GraphDocument(
+        graph_version="1",
+        strategy_name="s",
+        version="1",
+        execution_order=["x"],
+        nodes=[GraphNode("x", "not_a_real_type", {})],
+    )
+    try:
+        compile_graph_to_manifest(doc)
+    except ValueError as e:
+        assert "unknown node type" in str(e) or "missing params" in str(e)
+    else:
+        raise AssertionError("expected ValueError")

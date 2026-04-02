@@ -1,0 +1,185 @@
+# Roadmap: DCC / VFX lookdev pipeline for MarketLab & OTL
+
+This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.md](./GRAPH_SIGNAL_VISION.md)** using patterns from open **VFX / DCC** stacks. It is meant to be **worked top-to-bottom** within each phase; later phases assume earlier **contracts** exist.
+
+**Related docs:** [LOOKDEV_WORKFLOW.md](./LOOKDEV_WORKFLOW.md), [OTL_INTEGRATION.md](./OTL_INTEGRATION.md), [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md), [MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md).
+
+---
+
+## 1. Open-source reference stack (what to steal from)
+
+| Reference | Role in industry | What we take for MarketLab / OTL |
+|-----------|------------------|----------------------------------|
+| **[Universal Scene Description (USD)](https://openusd.org/)** | Non-destructive **composition**, layering, interchange | **Ideas:** stable **layered** documents (base graph + overrides), **asset paths** and **variants** (strategy variants), optional **export** to USD or other interchange **later** — not a requirement to embed USD in v1. |
+| **[Open Shading Language (OSL)](https://github.com/AcademySoftwareFoundation/OpenShadingLanguage)** | Shader authoring, **LLVM** bytecode (`.oso`), portable execution | **Core:** OTL already builds on OSL; **extend** with GA ops, **market** globals, **signal outputs**. Keep **`oslc`** + **`OTL_Core`** as the **signal shader** backend. |
+| **[Blender](https://www.blender.org/) node editor** | **Sockets**, **noodles**, **add/search**, selection, groups | **UX target:** [Nodes manual](https://docs.blender.org/manual/en/latest/interface/controls/nodes/index.html) — interaction depth for **canvas** editing (not just forms). |
+| **Gaffer** (already in [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md)) | **Layout**, spreadsheet, **execution** graphs | **Chrome and density** for panels; **execution** mindset for **dirty / graph hash** runs. |
+| **OpenColorIO / Imath / OpenImageIO** (ASWF ecosystem) | Color, math, I/O | **Patterns:** typed **data**, **transform** pipelines; OTL already uses OIIO paths in places — extend **typed** series I/O where useful. |
+| **Analytics / viz** (e.g. **Arrow**, **Parquet**, notebooks, chart libs) | Large tables, stats, plots | **Nodes** that **read** signal outputs and **write** Parquet/CSV/plots — **same graph**, **outside OSO** if needed ([GRAPH_SIGNAL_VISION.md](./GRAPH_SIGNAL_VISION.md) principle 5). |
+
+**Principle:** Prefer **open formats and clear IR** (graph JSON, Arrow for big tables) so **Blender/Gaffer-style UX** can sit on top without vendor lock-in.
+
+---
+
+## 2. Guiding rules for sequencing work
+
+1. **Contract before canvas** — Define **node kinds**, **port types**, and **serialization** (graph document) **before** investing in a heavy **node editor** library.
+2. **One runner contract** — Every executable node declares **inputs/outputs** and **backend** (`otl` | `python` | `native`); the **orchestrator** topologically sorts and dispatches.
+3. **OTL_Core stays honest** — Extend **`ManifestLoader` / OTL_Core** only when the **runtime** truly needs it; **Python-side** simulation of new nodes is fine until OTL catches up.
+4. **Incremental IPR** — Aim for **fast preview** on a **window** of ticks **before** full backtest, even if the first version is “re-run subgraph.”
+5. **Docs track code** — Each phase updates **OTL_INTEGRATION**, **LOOKDEV_WORKFLOW** backlog, and this roadmap **exit criteria**.
+
+---
+
+## 3. Phases (systematic order)
+
+### Phase 0 — Baseline (mostly done)
+
+**Goal:** Reproducible OTL path from manifest → signals CSV.
+
+| Track | Work |
+|-------|------|
+| Parent repo | `OTL_Core`, `oslc`, `ManifestLoader`, [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md) |
+| MarketLab | Tauri shell, manifest path, backtest, **manifest builder** ([MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md)), shader save + compile |
+
+**Exit:** New developer can run **fixture** + **desktop** backtest per **OTL_INTEGRATION**.
+
+---
+
+### Phase 1 — Graph intermediate representation (IR)
+
+**Goal:** A **first-class graph document** (not only `ExecutionManifest`) that can **round-trip** to/from the current manifest **and** grow.
+
+**Started:** `marketlab.graph` — Graph IR v1 (`GraphDocument`), registry (`feed`, `shader`), **`compile_graph_to_manifest`** / **`manifest_to_graph`**, **`graph_document_from_dict`**, tests; see **OTL_INTEGRATION.md** (Graph IR v1). Typed ports and UI graph editor remain future work.
+
+| Deliverable | Notes |
+|-------------|--------|
+| **Node type registry** | IDs, display names, **input/output port names + types** (e.g. `TickSeries`, `ScalarSeries`, `Table`), **backend** hint. |
+| **Graph JSON schema** (v1) | Nodes + edges; optional **layers** or **groups** (USD-inspired **composition** can wait). |
+| **Compiler: Graph IR → ExecutionManifest** | So OTL_Core **unchanged** while UI edits **graph**; manifest is **projection** for signal path. |
+| **Python API** | `marketlab.graph` (or similar): load/save, validate, migrate. |
+
+**Code touchpoints:** `marketlab/src/marketlab/`, tests, docs.
+
+**Exit:** Unit tests **round-trip** minimal graph ↔ manifest; **document** mapping rules in **OTL_INTEGRATION**.
+
+---
+
+### Phase 2 — Data plane: sources & canonical types
+
+**Goal:** **Texture-node** analog: pluggable **readers** → **canonical** in-memory (or Arrow) **series**.
+
+**Started:** **[FEEDS.md](./FEEDS.md)** — `marketlab.feeds` with **yfinance** + **OHLCV CSV → OTL 3-column** (`pip install -e ".[feeds]"`, CLI `marketlab-feeds`). This is the **first** easy path from **market data → OTL `data_sources` CSV**.
+
+| Deliverable | Notes |
+|-------------|--------|
+| **Canonical tick / bar types** | Shared between Python runner and (later) OTL host expectations. |
+| **CSV** | Baseline OTL loader + **normalize** adapter for broker/Yahoo-shaped CSV. |
+| **Yahoo (yfinance)** | **Done** in `marketlab.feeds.yfinance` — emits OTL-compatible 3-column CSV. |
+| **Parquet / Feather** | Reader nodes + tests; align with [OTL_IO](../../docs/OTL_IO_CONTRACTS.md) where feeds enter OTL. |
+| **FIX / other** | Stub interfaces + **adapter** pattern; real parsers **incrementally**. |
+
+**Exit:** Graph can include **source** nodes that **only** Python executes; **output** still feeds **signal** path via **compiled** manifest slice or **materialized** CSV for OTL.
+
+---
+
+### Phase 3 — Alignment & transform nodes (Python-first)
+
+**Goal:** **Alignment / aggregate** nodes as **first-class** with **typed ports**.
+
+| Deliverable | Notes |
+|-------------|--------|
+| **Resample / join-on-time** | Minimal implementation + tests. |
+| **Calendar / session** hooks | As parameters or small library. |
+| **Orchestrator** | `python -m marketlab run graph.json` (or Tauri command) that runs **non-OTL** nodes then **invokes OTL_Core** on the **compiled** subgraph. |
+
+**Exit:** End-to-end **two-source** example: merge → OTL shader → CSV **without** hand-editing JSON for wiring.
+
+---
+
+### Phase 4 — Interactive node editor (Blender-like UX)
+
+**Goal:** Replace **form-only** editing for **wiring** with a **canvas** ([Blender node UX](https://docs.blender.org/manual/en/latest/interface/controls/nodes/index.html): add, search, connect, select, pan/zoom).
+
+| Deliverable | Notes |
+|-------------|--------|
+| **Pick a graph library** | e.g. React Flow, litegraph.js, Rete — criteria: **TS**, **performance**, **custom nodes**, **license**. |
+| **Canvas ↔ Graph IR** | Two-way binding; dirty state. |
+| **Add menu / search** | Node palette by **type registry**. |
+| **Minimap / frames** (optional) | USD/Gaffer-style **backdrop** frames later. |
+
+**Code touchpoints:** `marketlab/ui/`, possibly small **Rust** commands for heavy file I/O.
+
+**Exit:** User can **build** the Phase 3 example **entirely** in the UI **without** raw JSON.
+
+---
+
+### Phase 5 — Risk & portfolio as graph nodes
+
+**Goal:** **[GRAPH_SIGNAL_VISION](./GRAPH_SIGNAL_VISION.md)** — **same socket model**; **Python** (or future native) **kernels**.
+
+| Deliverable | Notes |
+|-------------|--------|
+| **Node definitions** | e.g. exposure, simple concentration — **outputs** are **signals** or **tables**. |
+| **Orchestrator** | Order **after** strategy signals **or** **fold** book externally — **document** semantics. |
+| **Tests** | Golden **small** portfolio fixtures. |
+
+**Exit:** Demo graph: **feeds → align → OTL signals → risk node → CSV / viewer**.
+
+---
+
+### Phase 6 — Visualization & analytics nodes
+
+**Goal:** **Viewer / file output** nodes; **stats** **outside OSO** but **on-graph**.
+
+| Deliverable | Notes |
+|-------------|--------|
+| **Chart / table preview** | In Tauri **webview** or export **PNG/SVG**. |
+| **Export** | Parquet, CSV, **notebook** bridge (optional). |
+| **Run comparison** | Diff two signal runs ([LOOKDEV_WORKFLOW](./LOOKDEV_WORKFLOW.md) “diff” backlog). |
+
+**Exit:** **No Jupyter required** for a **minimal** visual **QC** loop.
+
+---
+
+### Phase 7 — Deeper VFX alignment (optional / parallel)
+
+**Goal:** Optional **interchange** and **pro** workflows.
+
+| Track | Examples |
+|-------|----------|
+| **USD or glTF export** | **Strategy graph** or **scene** for **pipeline** tools — **not** blocking Phases 1–6. |
+| **OCIO-style** “color” for **PnL displays** | Only if product needs **consistent** visual **scales**. |
+| **Instancing / variants** | Multiple **parameter sets** over **same** topology (USD **variant** analog). |
+
+---
+
+## 4. Parallel workstreams (who can work what)
+
+| Stream | Owner skill | Phases |
+|--------|-------------|--------|
+| **OTL / C++** | Core | 0, 1 (manifest mapping), 3 (host hooks as needed) |
+| **Python graph + runners** | MarketLab package | 1, 2, 3, 5 |
+| **Tauri UI** | Front end | 0, 4, 6 |
+| **Docs** | Everyone | Every phase |
+
+---
+
+## 5. Review cadence
+
+- **Quarterly:** Re-read **GRAPH_SIGNAL_VISION** and this roadmap; **check off** exit criteria; **adjust** phase boundaries if IR slipped.
+- **Per PR:** Update **LOOKDEV_WORKFLOW** backlog checkboxes when a deliverable lands.
+
+---
+
+## 6. Summary order of operations
+
+1. **IR + registry + manifest compiler** (Phase 1)  
+2. **Data readers + types** (Phase 2)  
+3. **Transforms + orchestrator** (Phase 3)  
+4. **Canvas editor** (Phase 4)  
+5. **Risk/portfolio nodes** (Phase 5)  
+6. **Viz/analytics nodes** (Phase 6)  
+7. **USD / advanced** (Phase 7) as needed  
+
+This order **de-risks** the expensive **UI** work by locking **data and execution** meaning first — the same discipline as shipping **USD schemas** before **full Hydra** viewers, or **OSL** shaders before **full pipeline** integration.

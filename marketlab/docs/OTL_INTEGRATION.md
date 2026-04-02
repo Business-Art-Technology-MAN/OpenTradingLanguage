@@ -2,6 +2,18 @@
 
 MarketLab drives the OTL stack built in the **parent repository**. This document is the contract for subprocess-based tools and future UI.
 
+## Product vision and OTL’s place
+
+MarketLab aims for a **DCC lookdev–style node graph**: time-series sources, transforms, alignment, **signal** nodes, **risk and portfolio** stages (conceptually **another signal**), and analysis / export nodes — **one unified graph**, not separate tools. See **[GRAPH_SIGNAL_VISION.md](./GRAPH_SIGNAL_VISION.md)** for the full model.
+
+**OTL_Core** is the **current** batch runner for **ExecutionManifest** JSON; **OSL** is the right implementation for **some** nodes (compiled market shaders). Other node families may execute **outside** OSO; that is a **per-node backend** choice. The **graph and manifest** evolve together — today’s manifest is **execution-oriented**; richer **typed ports** and node kinds are **targets**, not yet required for every integration read-through.
+
+This document stays focused on **what works today**: paths, env vars, manifest keys, CSV I/O, and the Tauri UI hooks.
+
+For a **phased implementation plan** (graph IR, data plane, Blender-like node editor, orchestration), see **[ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md)**.
+
+**Getting market data into `data_sources`:** use **[FEEDS.md](./FEEDS.md)** (`yfinance` and CSV normalization → OTL 3-column CSV).
+
 ---
 
 ## Binaries and paths
@@ -38,6 +50,14 @@ Additional keys may exist in JSON; the C++ loader ignores unknown fields where n
 
 **Python:** build manifests with `marketlab.manifest.ExecutionManifest.to_dict()` so the shape stays aligned.
 
+### Graph IR v1 (compiler)
+
+Editable **graph documents** (separate from raw manifest JSON) live in `marketlab.graph`: **`GraphDocument`** with `graph_version: "1"`, **`execution_order`**, **`nodes`** (`type` + `params`), optional **`edges`**, and the same **`getattribute_bindings` / `probe_targets`** passthrough as the manifest.
+
+- **`marketlab.graph.NODE_TYPES`** — minimal registry (`feed`, `shader`) with required params.
+- **`compile_graph_to_manifest(doc)`** → **`ExecutionManifest`** for OTL_Core.
+- **`manifest_to_graph(manifest)`** — inverse for feeds + shaders when every `data_sources` key and shader **`nodes[].id`** appears in **`execution_order`** (required for a lossless round-trip).
+
 ---
 
 ## Running a backtest (CLI)
@@ -47,6 +67,17 @@ Additional keys may exist in JSON; the C++ loader ignores unknown fields where n
 ```
 
 Exit code non-zero → surface stderr to the user (compile/runtime errors).
+
+### `No .oso file could be found for shader "…"` (exit code 1)
+
+The runtime loads **compiled** OSL (`<stem>.oso`), not the `.osl` source. For `nodes[].osl_file` pointing at `foo/bar/MyShader.osl`, OSL searches for **`MyShader.oso`** on the shader search path (derived from the manifest directory and the resolved `.osl` path — see `build_shader_searchpath` in `src/otl_core/otl_run.cpp`). **Compile first**, typically **next to the `.osl`**:
+
+```bash
+# From repo root; stdosl.h lives under src/shaders
+build/bin/oslc -Isrc/shaders path/to/MyShader.osl -o path/to/MyShader.oso
+```
+
+In **MarketLab**, saving an `.osl` file runs **`compile_osl_shader`** after write (see `marketlab/ui/src-tauri/src/commands.rs`). If you only edited the manifest or copied OSL without running `oslc`, you will see this error until a matching `.oso` exists.
 
 ---
 
@@ -61,6 +92,35 @@ Downstream **P&L or metrics** are not produced by `OTL_Core`; MarketLab or noteb
 ## `TickSample` / feed layout
 
 Shaders read market state via host streams; for OHLCV-style feeds the host may expose `vector3` as `(unix_ts, close, volume)` when `unix_ts` is non-zero — see `OTL_IO_CONTRACTS.md`.
+
+---
+
+## MarketLab UI (Tauri)
+
+The desktop app (`marketlab/ui/`) runs the same command line as above via Rust **`std::process::Command`**:
+
+1. Set **`OTL_CORE_EXE`** to the `OTL_Core` binary **before** starting the app (the **Backtest** panel shows whether it is set).
+2. Enter **absolute paths** to the manifest JSON and, optionally, the output signals CSV.
+3. **Run backtest** calls `run_otl_backtest` → stdout/stderr appear in the **OSL / Log** panel.
+
+Browser-only `npm run dev` cannot spawn `OTL_Core`; use **`npm run tauri dev`**.
+
+The UI also exposes **`read_signals_csv_preview`** (Tauri command): given manifest path + output CSV path, it resolves the CSV (same relative-to-manifest rules as OTL_Core when cwd is the manifest folder), reads the file, and returns the header plus the first *N* data rows for the **Signals preview** table.
+
+**File pickers** (`@tauri-apps/plugin-dialog`): **Browse…** uses the system **open** dialog for `.json` manifests; **Save as…** uses the **save** dialog for the output `.csv` path. Capabilities include `dialog:allow-open` and `dialog:allow-save`.
+
+**Manifest editing:** create or update strategy JSON from the **Parameters** shelf — **New…** writes a starter manifest; with no node selected, edit `strategy_name`, **Add feed…** / **Add shader…**, and **execution_order**. See [MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md).
+
+**Shader editing** (`read_text_file` / `write_text_file`): the **Graph / Shader** panel loads and saves UTF-8 **`.osl` / `.otl`** on disk.
+
+**Compile on save** (`compile_osl_shader`): after a successful save of a **`.osl` / `.otl`** file, the app runs **`oslc`** with:
+
+| Resolution | Env / rule |
+|------------|------------|
+| Include path (`-I`) | **`OSL_INCLUDE_DIR`** (folder containing `stdosl.h`), or **`OTL_CORE_EXE`** → parent `build/bin` → repo root → **`src/shaders`** |
+| `oslc` binary | **`OSLC_EXE`**, or **`build/bin/oslc`** next to **`OTL_CORE_EXE`**, else **`oslc`** on `PATH` |
+
+Output is **`<stem>.oso`** beside the source file. Compiler messages appear in **OSL / Log**; non-zero exit is highlighted.
 
 ---
 

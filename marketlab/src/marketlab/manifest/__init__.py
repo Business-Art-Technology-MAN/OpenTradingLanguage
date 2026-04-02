@@ -6,6 +6,7 @@ from .schema import (
     GetAttributeBinding,
     ManifestNode,
     ProbeTarget,
+    execution_manifest_from_dict,
 )
 
 __all__ = [
@@ -13,4 +14,5 @@ __all__ = [
     "GetAttributeBinding",
     "ManifestNode",
     "ProbeTarget",
+    "execution_manifest_from_dict",
 ]

@@ -1,0 +1,21 @@
+{
+  "strategy_name": "minimal_fixture",
+  "version": "1",
+  "execution_order": ["corn_data_feeder", "sh"],
+  "nodes": [
+    {
+      "id": "sh",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "minimal_shader.osl"
+    }
+  ],
+  "graph_edges": [],
+  "getattribute_bindings": [],
+  "socket_checks": [],
+  "data_sources": {
+    "corn_data_feeder": "minimal_feed.csv"
+  },
+  "probe_targets": []
+}

@@ -75,3 +75,85 @@ class ExecutionManifest:
                 d["params"] = dict(n.params)
             out["nodes"].append(d)
         return out
+
+
+def execution_manifest_from_dict(d: dict[str, Any]) -> ExecutionManifest:
+    """Parse OTL manifest JSON into ExecutionManifest (same fields as ManifestLoader)."""
+
+    sn = d.get("strategy_name", "")
+    ver = d.get("version", "")
+    eo = d.get("execution_order", [])
+    if not isinstance(eo, list):
+        eo = []
+    execution_order = [str(x) for x in eo]
+
+    nodes: list[ManifestNode] = []
+    for n in d.get("nodes", []):
+        if not isinstance(n, dict):
+            continue
+        osl = n.get("osl_file")
+        pr: dict[str, str] = {}
+        raw_p = n.get("params")
+        if isinstance(raw_p, dict):
+            for k, v in raw_p.items():
+                if isinstance(v, str):
+                    pr[str(k)] = v
+        nodes.append(
+            ManifestNode(
+                id=str(n.get("id", "")),
+                family=str(n.get("family", "")),
+                node_type=str(n.get("node_type", "")),
+                scope=str(n.get("scope", "")),
+                osl_file=str(osl) if osl is not None else None,
+                params=pr,
+            )
+        )
+
+    bindings: list[GetAttributeBinding] = []
+    for b in d.get("getattribute_bindings", []):
+        if not isinstance(b, dict):
+            continue
+        bindings.append(
+            GetAttributeBinding(
+                shader_node_id=str(b.get("shader_node_id", "")),
+                sink_socket=str(b.get("sink_socket", "")),
+                upstream_node_id=str(b.get("upstream_node_id", "")),
+                source_socket=str(b.get("source_socket", "")),
+                kind=str(b.get("kind", "")),
+                stream_id=str(b.get("stream_id", "")),
+            )
+        )
+
+    data_sources: dict[str, str] = {}
+    ds = d.get("data_sources")
+    if isinstance(ds, dict):
+        for k, v in ds.items():
+            if isinstance(v, str):
+                data_sources[str(k)] = v
+
+    probes: list[ProbeTarget] = []
+    for t in d.get("probe_targets", []):
+        if not isinstance(t, dict):
+            continue
+        log = True
+        if "log" in t and isinstance(t["log"], bool):
+            log = t["log"]
+        probes.append(
+            ProbeTarget(
+                probe_node_id=str(t.get("probe_node_id", "")),
+                upstream_node_id=str(t.get("upstream_node_id", "")),
+                source_socket=str(t.get("source_socket", "")),
+                sink_socket=str(t.get("sink_socket", "")),
+                log=log,
+            )
+        )
+
+    return ExecutionManifest(
+        strategy_name=str(sn) if sn is not None else "",
+        version=str(ver) if ver is not None else "",
+        execution_order=execution_order,
+        nodes=nodes,
+        getattribute_bindings=bindings,
+        data_sources=data_sources,
+        probe_targets=probes,
+    )
