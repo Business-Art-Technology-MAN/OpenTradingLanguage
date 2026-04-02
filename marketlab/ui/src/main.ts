@@ -1,7 +1,7 @@
 import "./styles/gaffer-theme.css";
 import type { EditorView } from "@codemirror/view";
 import { invoke } from "@tauri-apps/api/core";
-import { renderGraphNetwork } from "./graphNetwork";
+import { mountGraphFlowEditor, type GraphEditorMountApi } from "./graphEditorMount";
 import {
   addFeedToManifest,
   addShaderNodeToManifest,
@@ -250,6 +250,41 @@ const logEl = document.querySelector<HTMLPreElement>("#ml-log")!;
 const manifestInput = document.querySelector<HTMLInputElement>("#ml-manifest")!;
 const graphNetworkEl = document.querySelector<HTMLDivElement>("#ml-graph-network")!;
 const graphHintEl = document.querySelector<HTMLParagraphElement>("#ml-graph-network-hint")!;
+
+let graphEditorApi: GraphEditorMountApi | null = null;
+
+function ensureGraphEditorMount(): void {
+  if (graphEditorApi) return;
+  graphEditorApi = mountGraphFlowEditor(graphNetworkEl, {
+    onGraphChange: (m) => {
+      manifestWorkingCopy = m;
+      manifestParamsDirty = true;
+      manifestStrategyEl.textContent = m.strategyName.trim() || "(unnamed strategy)";
+      const ver = m.version.trim();
+      manifestVersionEl.textContent = ver ? `v${ver}` : "";
+      renderParamPanel();
+      updateManifestSaveButton();
+    },
+    onNodeSelect: (id) => {
+      selectedGraphNodeId = id;
+      renderParamPanel();
+    },
+    getMeta: () => ({
+      strategyName: manifestWorkingCopy?.strategyName ?? "untitled_strategy",
+      version: manifestWorkingCopy?.version ?? "1",
+      getattributeBindings: manifestWorkingCopy?.getattributeBindings ?? [],
+      probeTargets: manifestWorkingCopy?.probeTargets ?? [],
+    }),
+    getUniqueFeedId: () =>
+      manifestWorkingCopy
+        ? uniqueNodeId(manifestWorkingCopy, "feed")
+        : `feed_${Date.now().toString(36)}`,
+    getUniqueShaderId: () =>
+      manifestWorkingCopy
+        ? uniqueNodeId(manifestWorkingCopy, "sh")
+        : `sh_${Date.now().toString(36)}`,
+  });
+}
 const manifestSummaryEl = document.querySelector<HTMLDivElement>("#ml-manifest-summary")!;
 const manifestStrategyEl = document.querySelector<HTMLSpanElement>("#ml-manifest-strategy")!;
 const manifestVersionEl = document.querySelector<HTMLSpanElement>("#ml-manifest-version")!;
@@ -595,26 +630,14 @@ function setLog(html: string, warn = false): void {
   logEl.innerHTML = html;
 }
 
-function handleGraphNodeSelect(id: string): void {
-  selectedGraphNodeId = id;
-  renderParamPanel();
-  redrawGraphWithSelection();
-}
-
 function redrawGraphWithSelection(): void {
+  if (!isTauriRuntime()) return;
+  ensureGraphEditorMount();
   if (!manifestWorkingCopy) {
-    graphNetworkEl.replaceChildren();
+    graphEditorApi?.syncFromManifest(null, null);
     return;
   }
-  const { nodes, edges } = buildGraphModel(manifestWorkingCopy);
-  renderGraphNetwork(
-    graphNetworkEl,
-    { nodes, edges },
-    {
-      selectedNodeId: selectedGraphNodeId,
-      onNodeSelect: handleGraphNodeSelect,
-    },
-  );
+  graphEditorApi?.syncFromManifest(manifestWorkingCopy, selectedGraphNodeId);
 }
 
 async function saveManifestToDisk(): Promise<void> {
@@ -959,7 +982,7 @@ function savePersistedPaths(): void {
 }
 
 async function refreshManifestGraph(): Promise<void> {
-  graphNetworkEl.replaceChildren();
+  graphEditorApi?.syncFromManifest(null, null);
   manifestWorkingCopy = null;
   selectedGraphNodeId = null;
   manifestParamsDirty = false;
@@ -1269,16 +1292,6 @@ exportGraphBtn.addEventListener("click", () => {
   void exportGraphToDisk();
 });
 
-graphNetworkEl.addEventListener("click", (e) => {
-  const t = e.target as Element;
-  if (t.closest("[data-node-id]")) return;
-  if (!t.closest(".ml-graph-svg")) return;
-  if (!manifestWorkingCopy) return;
-  selectedGraphNodeId = null;
-  renderParamPanel();
-  redrawGraphWithSelection();
-});
-
 pickOutputBtn.addEventListener("click", () => {
   void browseOutputCsv();
 });
@@ -1333,6 +1346,7 @@ if (!isTauriRuntime()) {
   showSignalsPlaceholder("Signals preview needs the Tauri desktop app.");
 } else {
   void refreshOtlHint();
+  ensureGraphEditorMount();
 }
 
 function initFeedsPanel(): void {
