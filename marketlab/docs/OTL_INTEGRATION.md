@@ -58,6 +58,8 @@ Editable **graph documents** (separate from raw manifest JSON) live in `marketla
 - **`compile_graph_to_manifest(doc)`** → **`ExecutionManifest`** for OTL_Core.
 - **`manifest_to_graph(manifest)`** — inverse for feeds + shaders when every `data_sources` key and shader **`nodes[].id`** appears in **`execution_order`** (required for a lossless round-trip).
 
+**MarketLab UI:** The manifest path field can load **`graph_version`** JSON (Graph IR v1); it compiles in-memory to OTL execution manifest. **Export graph…** writes Graph IR from the loaded strategy (same ordering constraints as `manifest_to_graph`).
+
 ---
 
 ## Running a backtest (CLI)

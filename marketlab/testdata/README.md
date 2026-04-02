@@ -5,6 +5,7 @@ Self-contained **manifest + CSV + OSL** so you can run `OTL_Core` and the Market
 | File | Role |
 |------|------|
 | `minimal_manifest.json` | `ExecutionManifest` compatible with `ManifestLoader` |
+| `minimal.graph.json` | Same strategy as **Graph IR v1** (`marketlab.graph`); MarketLab **Browse** compiles this to manifest in memory |
 | `minimal_feed.csv` | Two ticks — `otl_price_tick` comes from the `price` column |
 | `minimal_shader.osl` | Surface shader; vector `out` for signals CSV |
 | `minimal_shader.oso` | **Generated** — run `run_fixture_test.sh` or `oslc` (not committed) |

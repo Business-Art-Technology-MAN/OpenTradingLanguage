@@ -7,9 +7,9 @@ from marketlab.graph import (
     GraphDocument,
     GraphNode,
     compile_graph_to_manifest,
-    graph_document_from_dict,
     manifest_to_graph,
 )
+from marketlab.graph.ir import graph_document_from_dict
 from marketlab.manifest import execution_manifest_from_dict
 
 
@@ -67,6 +67,16 @@ def test_minimal_fixture_manifest_graph_roundtrip():
     g = manifest_to_graph(m)
     m2 = compile_graph_to_manifest(g)
     assert m2 == m
+
+
+def test_minimal_graph_json_file_matches_manifest_fixture():
+    root = Path(__file__).resolve().parent.parent / "testdata"
+    m_path = root / "minimal_manifest.json"
+    g_path = root / "minimal.graph.json"
+    m = execution_manifest_from_dict(json.loads(m_path.read_text(encoding="utf-8")))
+    doc = graph_document_from_dict(json.loads(g_path.read_text(encoding="utf-8")))
+    m_from_graph = compile_graph_to_manifest(doc)
+    assert m_from_graph == m
 
 
 def test_registry_rejects_unknown_type():
