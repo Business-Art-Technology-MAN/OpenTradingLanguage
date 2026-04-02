@@ -30,4 +30,4 @@ This tracks [OTL_LAYERED_IO_ARCHITECTURE_PROMPT.md](./OTL_LAYERED_IO_ARCHITECTUR
 
 ## Market Lab
 
-Live UI and graph engine live in a separate repo; see that project’s `docs/OTL_INTEGRATION.md` for subprocess and `OTL_CORE_EXE`, `--output-signals`, and `backtest_results`.
+Live UI and graph engine are developed in **`marketlab/`** in this repository. See [`marketlab/docs/OTL_INTEGRATION.md`](../marketlab/docs/OTL_INTEGRATION.md) for subprocess integration, `OTL_CORE_EXE`, `--output-signals`, and signals CSV. Product workflow: [`marketlab/docs/LOOKDEV_WORKFLOW.md`](../marketlab/docs/LOOKDEV_WORKFLOW.md). **Desktop UI** (Gaffer-like layout/style, Tauri): [`marketlab/docs/UI_GAFFER_PARITY.md`](../marketlab/docs/UI_GAFFER_PARITY.md). **Security & locality:** [`marketlab/docs/SECURITY_AND_LOCALITY.md`](../marketlab/docs/SECURITY_AND_LOCALITY.md).

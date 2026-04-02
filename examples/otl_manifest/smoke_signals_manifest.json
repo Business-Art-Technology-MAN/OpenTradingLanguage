@@ -1,0 +1,21 @@
+{
+  "strategy_name": "otl_smoke_signals",
+  "version": "1",
+  "execution_order": ["feed", "sh"],
+  "nodes": [
+    {
+      "id": "sh",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "../otl_smoke_vector.osl"
+    }
+  ],
+  "graph_edges": [],
+  "getattribute_bindings": [],
+  "socket_checks": [],
+  "data_sources": {
+    "corn_data_feeder": "../otl_corn/sample_backtest.csv"
+  },
+  "probe_targets": []
+}

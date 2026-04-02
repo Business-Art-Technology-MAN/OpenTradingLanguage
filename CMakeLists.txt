@@ -257,6 +257,7 @@ add_subdirectory (src/oslinfo)
 if (OSL_BUILD_TESTS AND BUILD_TESTING)
     add_subdirectory (src/testshade)
     add_subdirectory (src/testrender)
+    add_subdirectory (examples)
 endif ()
 
 if (OSL_BUILD_PLUGINS)

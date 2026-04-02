@@ -358,10 +358,15 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
     impl_->thread_info = impl_->shadingsys->create_thread_info();
     impl_->ctx         = impl_->shadingsys->get_context(impl_->thread_info);
 
+    // Surface shaders list `output closure color Ci` first. Binding that as the
+    // primary AOV would register a closure-typed symloc; LLVM skips copying
+    // closures to the output arena (see llvm_instance.cpp), so the buffer stays
+    // zero — CsvTickShaderSink would then emit all-zero out_* columns. Use the
+    // first non-closure output (e.g. `output vector out`).
     OSLQuery q = impl_->shadingsys->oslquery(*impl_->group, 0);
     for (size_t i = 0; i < q.nparams(); ++i) {
         const OSLQuery::Parameter* p = q.getparam(i);
-        if (p && p->isoutput) {
+        if (p && p->isoutput && !p->isclosure) {
             impl_->out_param_name = p->name.string();
             impl_->out_type       = p->type;
             break;

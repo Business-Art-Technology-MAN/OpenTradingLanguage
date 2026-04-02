@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// OTL smoke: primary output must be non-closure (vector `out`) for --output-signals.
+// Compile: oslc -Isrc/shaders examples/otl_smoke_vector.osl -o examples/otl_smoke_vector.oso
+
+#include "stdosl.h"
+
+surface otl_smoke_vector(output vector out = vector(0, 0, 0))
+{
+    float p = 0;
+    getattribute("otl_price_tick", p);
+    out = vector(1.0, p, 0.0);
+}
