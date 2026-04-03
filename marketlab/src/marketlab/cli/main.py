@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""CLI: ``python -m marketlab`` — align (Phase 3) + backtest orchestration."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from marketlab.align.otl_merge import merge_inner_primary_otl_csv
+from marketlab.backtest.runner import run_otl_core
+from marketlab.manifest.schema import ExecutionManifest, ManifestNode
+
+
+def _cmd_align_merge(args: argparse.Namespace) -> int:
+    n = merge_inner_primary_otl_csv(args.left, args.right, args.out)
+    if n == 0:
+        print("No overlapping timestamps; no rows written.", file=sys.stderr)
+        return 1
+    print(f"Wrote {n} merged rows to {args.out}")
+    return 0
+
+
+def _cmd_run_two_feed(args: argparse.Namespace) -> int:
+    """
+    Merge two OTL CSVs, write a minimal manifest + merged feed, run OTL_Core.
+
+    All paths are resolved relative to ``--workdir`` when not absolute.
+    """
+
+    workdir = Path(args.workdir).resolve()
+    workdir.mkdir(parents=True, exist_ok=True)
+
+    left = Path(args.left)
+    right = Path(args.right)
+    if not left.is_absolute():
+        left = workdir / left
+    if not right.is_absolute():
+        right = workdir / right
+
+    merged_name = args.merged_name
+    merged_path = workdir / merged_name
+
+    n = merge_inner_primary_otl_csv(left, right, merged_path)
+    if n == 0:
+        print(
+            "merge produced 0 rows (no common unix_ts). Check inputs.",
+            file=sys.stderr,
+        )
+        return 1
+
+    shader_arg = Path(args.shader)
+    shader_resolved = shader_arg if shader_arg.is_absolute() else workdir / shader_arg
+    try:
+        osl_rel = shader_resolved.relative_to(workdir)
+    except ValueError:
+        osl_rel = shader_resolved
+
+    feed_id = args.feed_id
+    shader_id = args.shader_id
+
+    manifest = ExecutionManifest(
+        strategy_name=args.strategy_name,
+        version="1",
+        execution_order=[feed_id, shader_id],
+        nodes=[
+            ManifestNode(
+                id=shader_id,
+                family="shader",
+                node_type="surface",
+                scope="global",
+                osl_file=str(osl_rel).replace("\\", "/"),
+            ),
+        ],
+        data_sources={feed_id: merged_name},
+    )
+
+    manifest_path = workdir / args.manifest_name
+    manifest_path.write_text(
+        json.dumps(manifest.to_dict(), indent=2),
+        encoding="utf-8",
+    )
+    print(f"Wrote manifest {manifest_path}")
+
+    out_sig = args.output_signals
+    if out_sig and not Path(out_sig).is_absolute():
+        out_sig = str(workdir / out_sig)
+
+    result = run_otl_core(
+        manifest_path,
+        output_signals_path=out_sig,
+        cwd=workdir,
+    )
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr)
+    print(f"OTL_Core exit code: {result.returncode}")
+    return result.returncode
+
+
+def _cmd_run_backtest(args: argparse.Namespace) -> int:
+    mp = Path(args.manifest).resolve()
+    out = args.output_signals
+    cwd = Path(args.cwd).resolve() if args.cwd is not None else mp.parent
+    result = run_otl_core(
+        mp,
+        output_signals_path=out,
+        cwd=cwd,
+    )
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr)
+    return result.returncode
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="marketlab",
+        description="MarketLab — OTL alignment (Phase 3) and backtest orchestration.",
+    )
+    sub = p.add_subparsers(dest="command", required=True)
+
+    align = sub.add_parser("align", help="Align OTL 3-column CSV feeds")
+    align_sub = align.add_subparsers(dest="align_cmd", required=True)
+    am = align_sub.add_parser(
+        "merge",
+        help="Inner-join two OTL CSVs on unix_ts (primary = left price/volume)",
+    )
+    am.add_argument("--left", type=Path, required=True, help="Left OTL CSV")
+    am.add_argument("--right", type=Path, required=True, help="Right OTL CSV")
+    am.add_argument("-o", "--out", type=Path, required=True, help="Output OTL CSV")
+    am.set_defaults(func=_cmd_align_merge)
+
+    run = sub.add_parser("run", help="Run pipelines")
+    run_sub = run.add_subparsers(dest="run_cmd", required=True)
+
+    rb = run_sub.add_parser(
+        "backtest",
+        help="Run OTL_Core on an existing manifest (wrapper for OTL_CORE_EXE)",
+    )
+    rb.add_argument("--manifest", type=Path, required=True)
+    rb.add_argument("--output-signals", type=Path, default=None)
+    rb.add_argument(
+        "--cwd",
+        type=Path,
+        default=None,
+        help="Subprocess cwd (default: manifest parent)",
+    )
+    rb.set_defaults(func=_cmd_run_backtest)
+
+    tf = run_sub.add_parser(
+        "two-feed",
+        help="Merge two OTL CSVs, write manifest, run OTL_Core (Phase 3 orchestration)",
+    )
+    tf.add_argument(
+        "--workdir",
+        type=Path,
+        required=True,
+        help="Working directory for merged CSV, manifest, and relative paths",
+    )
+    tf.add_argument(
+        "--left",
+        type=Path,
+        required=True,
+        help="First OTL CSV (paths relative to workdir unless absolute)",
+    )
+    tf.add_argument("--right", type=Path, required=True)
+    tf.add_argument(
+        "--shader",
+        type=Path,
+        required=True,
+        help="Path to .osl file (relative to workdir unless absolute)",
+    )
+    tf.add_argument(
+        "--merged-name",
+        default="merged_feed_otl.csv",
+        help="Filename for merged feed written under workdir",
+    )
+    tf.add_argument("--manifest-name", default="phase3_two_feed_manifest.json")
+    tf.add_argument(
+        "--strategy-name",
+        default="phase3_two_feed",
+        help="strategy_name in generated manifest",
+    )
+    tf.add_argument("--feed-id", default="feed_merged", help="data_sources key")
+    tf.add_argument("--shader-id", default="sh", help="Shader node id")
+    tf.add_argument(
+        "--output-signals",
+        default="phase3_signals.csv",
+        help="Signals CSV path (relative to workdir unless absolute)",
+    )
+    tf.set_defaults(func=_cmd_run_two_feed)
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = argv if argv is not None else sys.argv[1:]
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

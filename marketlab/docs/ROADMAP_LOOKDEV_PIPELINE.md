@@ -8,7 +8,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 |------|-----------|
 | **Vision / workflow** | [GRAPH_SIGNAL_VISION.md](./GRAPH_SIGNAL_VISION.md), [LOOKDEV_WORKFLOW.md](./LOOKDEV_WORKFLOW.md), [MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md) |
 | **I/O contracts & requirements (parent repo)** | [OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md) — *robustness, named vs positional, execution vs analysis*; [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md); [OTL_IMPLEMENTATION_STATUS.md](../../docs/OTL_IMPLEMENTATION_STATUS.md) |
-| **MarketLab integration** | [OTL_INTEGRATION.md](./OTL_INTEGRATION.md), [FEEDS.md](./FEEDS.md), [PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md), [PHASE2_MINIMAL_INPUT_PLAN.md](./PHASE2_MINIMAL_INPUT_PLAN.md), [BACKTESTER_E2E.md](./BACKTESTER_E2E.md), [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md) |
+| **MarketLab integration** | [OTL_INTEGRATION.md](./OTL_INTEGRATION.md), [FEEDS.md](./FEEDS.md), [PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md), [PHASE2_MINIMAL_INPUT_PLAN.md](./PHASE2_MINIMAL_INPUT_PLAN.md), [PHASE3_ORCHESTRATION.md](./PHASE3_ORCHESTRATION.md), [BACKTESTER_E2E.md](./BACKTESTER_E2E.md), [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md) |
 
 ---
 
@@ -117,13 +117,15 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 **Goal:** **Alignment / aggregate** nodes as **first-class** with **typed ports**.
 
+**Started:** **[PHASE3_ORCHESTRATION.md](./PHASE3_ORCHESTRATION.md)** — `marketlab align merge` (inner join on `unix_ts`), **`marketlab run backtest`**, **`marketlab run two-feed`** (merge + generated manifest + OTL_Core).
+
 | Deliverable | Notes |
 |-------------|--------|
-| **Resample / join-on-time** | Minimal implementation + tests. |
-| **Calendar / session** hooks | As parameters or small library. |
-| **Orchestrator** | `python -m marketlab run graph.json` (or Tauri command) that runs **non-OTL** nodes then **invokes OTL_Core** on the **compiled** subgraph. |
+| **Resample / join-on-time** | **Inner join** on **`unix_ts`** for two OTL 3-column CSVs (`marketlab.align`); tests in `tests/test_align_merge.py`. |
+| **Calendar / session** hooks | Not started — future. |
+| **Orchestrator** | **`python -m marketlab`** with `align merge`, `run backtest`, `run two-feed` — see **PHASE3_ORCHESTRATION.md**. Full **graph.json** dispatch deferred. |
 
-**Exit:** End-to-end **two-source** example: merge → OTL shader → CSV **without** hand-editing JSON for wiring.
+**Exit (full Phase 3):** End-to-end **two-source** example: merge → OTL shader → CSV **without** hand-editing JSON for wiring — **partially met** via **`run two-feed`**; graph/Tauri orchestration remains future work.
 
 ---
 

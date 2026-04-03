@@ -23,6 +23,7 @@ feeds = [
 
 [project.scripts]
 marketlab-feeds = "marketlab.feeds.cli:main"
+marketlab = "marketlab.cli.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
