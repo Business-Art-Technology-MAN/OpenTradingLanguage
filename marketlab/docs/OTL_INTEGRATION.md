@@ -14,6 +14,8 @@ For **I/O robustness goals** (named vs positional boundaries, execution vs analy
 
 For a **phased implementation plan** (graph IR, data plane, Blender-like node editor, orchestration), see **[ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md)**.
 
+**OSL shader groups (layers + connections):** Open Shading Language defines **shader groups** as an **ordered sequence of layers** with **connections** between outputs and inputs ([*The Big Picture* §2.3](https://open-shading-language.readthedocs.io/en/main/bigpicture.html#shader-groups-layers-and-connections), [Chapter 9 — Describing shader groups](https://open-shading-language.readthedocs.io/en/main/shadergroups.html)). OTL’s plan to match that model in the runner is **[ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md)** § **Phase 3.5 — Shader group execution layer**; status: **[OTL_IMPLEMENTATION_STATUS.md](../../docs/OTL_IMPLEMENTATION_STATUS.md)**.
+
 **Getting market data into `data_sources`:** use **[FEEDS.md](./FEEDS.md)** (`yfinance` and CSV normalization → OTL 3-column CSV).
 
 ---
@@ -63,6 +65,8 @@ Editable **graph documents** (separate from raw manifest JSON) live in `marketla
 - **`manifest_to_graph(manifest)`** — inverse lift from an **ExecutionManifest** (`marketlab/graph/compiler.py`).
 
 **MarketLab UI:** The manifest path field can load **`graph_version`** JSON (Graph IR v1); it compiles in-memory to OTL execution manifest. **Export graph…** writes Graph IR from the loaded strategy (ordering constraints align with `manifest_to_graph` for the subset the UI serializes). The **TypeScript** graph layer (`marketlab/ui/src/graphIr.ts`) may use **more node kinds** in the editor (e.g. portfolio, output sink, analytics) than the **Python** registry; the UI still persists a valid **ExecutionManifest** for OTL and documents host-only behavior separately — see **[BACKTESTER_E2E.md](./BACKTESTER_E2E.md)**.
+
+**Today vs Phase 3.5:** **`OTL_Core`** builds a **single** OSL layer per segment (`ShaderGroup` with one `Shader()` in `src/otl_core/otl_run.cpp`); **Graph IR → manifest** projects **one** shader node per feed segment in that path. **Phase 3.5** adds an **OSL-aligned execution layer** (multi-layer groups + connections). Until then, treat **stacked** strategies as **one** combined `.osl` per segment, **or** host/Python stages — see **[ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md)** § **Phase 3.5**.
 
 #### Mapping rules (Graph IR → ExecutionManifest)
 
