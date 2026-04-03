@@ -34,6 +34,15 @@ python -m marketlab run two-feed \
 
 Merge keeps **price/volume from the left** file (`otl3col_feed_a.csv`) where timestamps match.
 
+### Troubleshooting paths
+
+`--workdir` is resolved from your **shell’s current directory**. If you `cd marketlab` and mistakenly pass `--workdir marketlab/testdata`, you get a nested `marketlab/marketlab/testdata` path and feeds are not found.
+
+- **From repo root** (`OpenTradingLanguage/`): `--workdir marketlab/testdata`
+- **From `marketlab/`**: `--workdir testdata` (not `marketlab/testdata`)
+
+The CLI also searches for relative `--left` / `--right` / `--shader` under **`./testdata/<basename>`** next to the cwd, and if both feeds resolve to the **same directory**, that folder becomes the OTL **working directory** (so manifests and merged CSV align with the feeds).
+
 ## Exit criteria (roadmap)
 
 Full Phase 3 exit still includes **calendar/session** hooks and richer **orchestrator** / graph integration. This slice covers **join-on-time** (timestamp inner join) and a **scripted two-feed → OTL** path **without hand-editing manifest JSON** for the merge step.

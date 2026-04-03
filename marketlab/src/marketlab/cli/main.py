@@ -13,6 +13,29 @@ from marketlab.backtest.runner import run_otl_core
 from marketlab.manifest.schema import ExecutionManifest, ManifestNode
 
 
+def _resolve_feed_path(path: Path, workdir: Path) -> Path:
+    """
+    Relative paths: first existing file among:
+
+    - ``workdir / path``
+    - ``cwd / path``
+    - ``cwd / testdata / basename`` (recovers common mistake: wrong ``--workdir`` while
+      OTL files live in ``./testdata/`` next to the shell cwd, e.g. ``marketlab/testdata/``).
+    """
+
+    if path.is_absolute():
+        return path
+    candidates = [
+        workdir / path,
+        Path.cwd() / path,
+        Path.cwd() / "testdata" / path.name,
+    ]
+    for c in candidates:
+        if c.is_file():
+            return c
+    return candidates[0]
+
+
 def _cmd_align_merge(args: argparse.Namespace) -> int:
     n = merge_inner_primary_otl_csv(args.left, args.right, args.out)
     if n == 0:
@@ -32,12 +55,30 @@ def _cmd_run_two_feed(args: argparse.Namespace) -> int:
     workdir = Path(args.workdir).resolve()
     workdir.mkdir(parents=True, exist_ok=True)
 
-    left = Path(args.left)
-    right = Path(args.right)
-    if not left.is_absolute():
-        left = workdir / left
-    if not right.is_absolute():
-        right = workdir / right
+    left = _resolve_feed_path(Path(args.left), workdir)
+    right = _resolve_feed_path(Path(args.right), workdir)
+
+    if not left.is_file():
+        print(
+            f"Cannot read --left {args.left!s} → tried {left}\n"
+            f"  cwd={Path.cwd()}\n"
+            f"  Hint: --workdir is relative to cwd. From repo root use "
+            f"--workdir marketlab/testdata; from inside marketlab/ use --workdir testdata.",
+            file=sys.stderr,
+        )
+        return 1
+    if not right.is_file():
+        print(
+            f"Cannot read --right {args.right!s} → tried {right}\n"
+            f"  cwd={Path.cwd()}\n"
+            f"  Same hint as for --left.",
+            file=sys.stderr,
+        )
+        return 1
+
+    # If both feeds live in the same directory, use it as OTL cwd (recovers wrong --workdir).
+    if left.parent.resolve() == right.parent.resolve():
+        workdir = left.parent.resolve()
 
     merged_name = args.merged_name
     merged_path = workdir / merged_name
@@ -51,7 +92,13 @@ def _cmd_run_two_feed(args: argparse.Namespace) -> int:
         return 1
 
     shader_arg = Path(args.shader)
-    shader_resolved = shader_arg if shader_arg.is_absolute() else workdir / shader_arg
+    shader_resolved = _resolve_feed_path(shader_arg, workdir)
+    if not shader_resolved.is_file():
+        print(
+            f"Cannot read --shader {args.shader!s} → tried {shader_resolved}",
+            file=sys.stderr,
+        )
+        return 1
     try:
         osl_rel = shader_resolved.relative_to(workdir)
     except ValueError:
@@ -159,7 +206,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--workdir",
         type=Path,
         required=True,
-        help="Working directory for merged CSV, manifest, and relative paths",
+        help=(
+            "Working directory (resolved from shell cwd). "
+            "Use testdata when cwd is marketlab/; use marketlab/testdata from repo root."
+        ),
     )
     tf.add_argument(
         "--left",
