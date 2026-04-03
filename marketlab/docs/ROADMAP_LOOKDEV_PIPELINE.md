@@ -8,7 +8,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 |------|-----------|
 | **Vision / workflow** | [GRAPH_SIGNAL_VISION.md](./GRAPH_SIGNAL_VISION.md), [LOOKDEV_WORKFLOW.md](./LOOKDEV_WORKFLOW.md), [MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md) |
 | **I/O contracts & requirements (parent repo)** | [OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md) — *robustness, named vs positional, execution vs analysis*; [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md); [OTL_IMPLEMENTATION_STATUS.md](../../docs/OTL_IMPLEMENTATION_STATUS.md) |
-| **MarketLab integration** | [OTL_INTEGRATION.md](./OTL_INTEGRATION.md), [FEEDS.md](./FEEDS.md), [BACKTESTER_E2E.md](./BACKTESTER_E2E.md), [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md) |
+| **MarketLab integration** | [OTL_INTEGRATION.md](./OTL_INTEGRATION.md), [FEEDS.md](./FEEDS.md), [PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md), [BACKTESTER_E2E.md](./BACKTESTER_E2E.md), [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md) |
 
 ---
 
@@ -82,6 +82,8 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 **Rationale:** OTL_Core’s primary feed path is **in-memory / CSV** per [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md). Harden **named semantics and robustness** at CSV boundaries per **[OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md)** before adding binary wire formats.
 
 **Started:** **[FEEDS.md](./FEEDS.md)** — `marketlab.feeds` with **yfinance** + **OHLCV CSV → OTL 3-column** (`pip install -e ".[feeds]"`, CLI `marketlab-feeds`).
+
+**Close-out plan (tasks + exit checklist):** **[PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md)**.
 
 | Deliverable | Notes |
 |-------------|--------|
