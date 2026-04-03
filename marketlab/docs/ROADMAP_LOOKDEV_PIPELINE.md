@@ -8,7 +8,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 |------|-----------|
 | **Vision / workflow** | [GRAPH_SIGNAL_VISION.md](./GRAPH_SIGNAL_VISION.md), [LOOKDEV_WORKFLOW.md](./LOOKDEV_WORKFLOW.md), [MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md) |
 | **I/O contracts & requirements (parent repo)** | [OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md) — *robustness, named vs positional, execution vs analysis*; [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md); [OTL_IMPLEMENTATION_STATUS.md](../../docs/OTL_IMPLEMENTATION_STATUS.md) |
-| **MarketLab integration** | [OTL_INTEGRATION.md](./OTL_INTEGRATION.md), [FEEDS.md](./FEEDS.md), [PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md), [BACKTESTER_E2E.md](./BACKTESTER_E2E.md), [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md) |
+| **MarketLab integration** | [OTL_INTEGRATION.md](./OTL_INTEGRATION.md), [FEEDS.md](./FEEDS.md), [PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md), [PHASE2_MINIMAL_INPUT_PLAN.md](./PHASE2_MINIMAL_INPUT_PLAN.md), [BACKTESTER_E2E.md](./BACKTESTER_E2E.md), [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md) |
 
 ---
 
@@ -83,7 +83,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 **Started:** **[FEEDS.md](./FEEDS.md)** — `marketlab.feeds` with **yfinance** + **OHLCV CSV → OTL 3-column** (`pip install -e ".[feeds]"`, CLI `marketlab-feeds`).
 
-**Close-out plan (tasks + exit checklist):** **[PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md)**.
+**Close-out plan (tasks + exit checklist):** **[PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md)**. **Minimal-input runbook:** **[PHASE2_MINIMAL_INPUT_PLAN.md](./PHASE2_MINIMAL_INPUT_PLAN.md)**.
 
 | Deliverable | Notes |
 |-------------|--------|

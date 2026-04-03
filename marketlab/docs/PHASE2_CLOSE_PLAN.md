@@ -1,5 +1,7 @@
 # Plan: Close Phase 2 (CSV-first data plane)
 
+**Want to execute with almost no stakeholder input?** Use **[PHASE2_MINIMAL_INPUT_PLAN.md](./PHASE2_MINIMAL_INPUT_PLAN.md)** (defaults, order, and a 2-item “you only” list).
+
 This plan turns the roadmap **Phase 2** exit into concrete work. **Scope:** [ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md) — **CSV file flows only**; Parquet/FIX stay deferred.
 
 **Normative contracts:** [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md) (tick / feed CSV), [OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md) (robustness goals).
