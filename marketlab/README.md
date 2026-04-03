@@ -118,7 +118,7 @@ Set `OTL_CORE_EXE` to your built `OTL_Core` binary when running backtests (see `
 | `docs/OTL_INTEGRATION.md` | Subprocess, env vars, manifest JSON, CSV outputs. |
 | `docs/BACKTESTER_E2E.md` | **Backtester:** UI run → `OTL_Core` → OTL / Log → optional host pipeline (portfolio, sinks, analytics, preview). |
 | `docs/FEEDS.md` | **yfinance** + CSV → OTL 3-column feed; `marketlab-feeds` CLI. |
-| `docs/PHASE3_ORCHESTRATION.md` | **Phase 3:** `marketlab align merge`, `run two-feed` (merge + manifest + OTL_Core). |
+| `docs/PHASE3_ORCHESTRATION.md` | **Phase 3:** `align merge` / `session-filter`, `run two-feed`, `run graph` (graph JSON + OTL_Core). |
 | `src/marketlab/` | Python package: manifest schema, future graph and runners. |
 | `ui/` | **Tauri** desktop shell (Vite + TS); Gaffer-like layout — see [`ui/README.md`](ui/README.md). |
 | `docs/MILESTONE_UI_V1.md` | First UI milestone checklist (parity + locality). |

@@ -8,7 +8,7 @@ from pathlib import Path
 from marketlab.feeds.otl_csv import OtlCsv3Row, write_otl_csv_3col
 
 
-def _parse_otl_csv_3col(path: Path, *, encoding: str = "utf-8") -> list[OtlCsv3Row]:
+def parse_otl_csv_3col(path: Path, *, encoding: str = "utf-8") -> list[OtlCsv3Row]:
     """Parse no-header OTL CSV; skip empty lines and ``#`` comments."""
 
     text = path.read_text(encoding=encoding)
@@ -47,8 +47,8 @@ def merge_inner_primary_otl_csv(
     Returns number of rows written.
     """
 
-    left = _parse_otl_csv_3col(Path(left_path), encoding=encoding)
-    right = _parse_otl_csv_3col(Path(right_path), encoding=encoding)
+    left = parse_otl_csv_3col(Path(left_path), encoding=encoding)
+    right = parse_otl_csv_3col(Path(right_path), encoding=encoding)
     by_ts: dict[float, OtlCsv3Row] = {}
     for r in right:
         by_ts[r.unix_ts] = r

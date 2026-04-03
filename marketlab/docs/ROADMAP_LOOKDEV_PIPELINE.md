@@ -117,15 +117,15 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 **Goal:** **Alignment / aggregate** nodes as **first-class** with **typed ports**.
 
-**Started:** **[PHASE3_ORCHESTRATION.md](./PHASE3_ORCHESTRATION.md)** — `marketlab align merge` (inner join on `unix_ts`), **`marketlab run backtest`**, **`marketlab run two-feed`** (merge + generated manifest + OTL_Core).
+**Shipped:** **[PHASE3_ORCHESTRATION.md](./PHASE3_ORCHESTRATION.md)** — `marketlab align merge`, **`align session-filter`**, **`marketlab run backtest`**, **`run two-feed`**, **`run graph`** (Graph IR with **`align_merge`** / **`session_filter`** preprocess + OTL_Core).
 
 | Deliverable | Notes |
 |-------------|--------|
 | **Resample / join-on-time** | **Inner join** on **`unix_ts`** for two OTL 3-column CSVs (`marketlab.align`); tests in `tests/test_align_merge.py`. |
-| **Calendar / session** hooks | Not started — future. |
-| **Orchestrator** | **`python -m marketlab`** with `align merge`, `run backtest`, `run two-feed` — see **PHASE3_ORCHESTRATION.md**. Full **graph.json** dispatch deferred. |
+| **Calendar / session** hooks | **`filter_otl_csv_by_session`** + CLI **`align session-filter`**; graph node **`session_filter`** in **`marketlab.graph.dispatch`**. |
+| **Orchestrator** | **`python -m marketlab`**: `align merge`, `align session-filter`, `run backtest`, `run two-feed`, **`run graph`** (preprocess + manifest + OTL_Core). See **PHASE3_ORCHESTRATION.md**. **Tauri**-driven graph run remains Phase 4. |
 
-**Exit (full Phase 3):** End-to-end **two-source** example: merge → OTL shader → CSV **without** hand-editing JSON for wiring — **partially met** via **`run two-feed`**; graph/Tauri orchestration remains future work.
+**Exit (full Phase 3):** End-to-end **two-source** example: merge → OTL shader → CSV **without** hand-editing manifest JSON for wiring — **met** via **`run two-feed`** and **`run graph`** with **`testdata/phase3_two_feed.graph.json`**; **UI** graph orchestration remains **Phase 4**.
 
 ---
 

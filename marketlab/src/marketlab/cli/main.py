@@ -9,7 +9,10 @@ import sys
 from pathlib import Path
 
 from marketlab.align.otl_merge import merge_inner_primary_otl_csv
+from marketlab.align.session import filter_otl_csv_by_session
 from marketlab.backtest.runner import run_otl_core
+from marketlab.graph.ir import graph_document_from_dict
+from marketlab.graph.dispatch import dispatch_graph_to_manifest
 from marketlab.manifest.schema import ExecutionManifest, ManifestNode
 
 
@@ -43,6 +46,84 @@ def _cmd_align_merge(args: argparse.Namespace) -> int:
         return 1
     print(f"Wrote {n} merged rows to {args.out}")
     return 0
+
+
+def _cmd_align_session_filter(args: argparse.Namespace) -> int:
+    n = filter_otl_csv_by_session(
+        args.input,
+        args.out,
+        timezone=args.timezone,
+        session_start=args.session_start,
+        session_end=args.session_end,
+        weekdays_only=args.weekdays_only,
+    )
+    if n == 0:
+        print("No rows passed the session filter.", file=sys.stderr)
+        return 1
+    print(f"Wrote {n} rows to {args.out}")
+    return 0
+
+
+def _resolve_graph_path(path: Path, workdir: Path) -> Path:
+    """Like feed resolution: workdir, cwd, then ``./testdata/<name>``."""
+
+    if path.is_absolute():
+        return path
+    for c in (workdir / path, Path.cwd() / path, Path.cwd() / "testdata" / path.name):
+        if c.is_file():
+            return c
+    return workdir / path
+
+
+def _cmd_run_graph(args: argparse.Namespace) -> int:
+    """Load ``*.graph.json``, run Python preprocess nodes, compile manifest, run OTL_Core."""
+
+    workdir = Path(args.workdir).resolve()
+    workdir.mkdir(parents=True, exist_ok=True)
+
+    gpath = _resolve_graph_path(Path(args.graph), workdir)
+    if not gpath.is_file():
+        print(
+            f"Cannot read --graph {args.graph!s} → tried {gpath}\n"
+            f"  cwd={Path.cwd()}",
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
+        doc = graph_document_from_dict(json.loads(gpath.read_text(encoding="utf-8")))
+    except (json.JSONDecodeError, ValueError) as e:
+        print(f"Invalid graph JSON: {e}", file=sys.stderr)
+        return 1
+
+    try:
+        manifest = dispatch_graph_to_manifest(workdir, doc)
+    except (RuntimeError, ValueError) as e:
+        print(str(e), file=sys.stderr)
+        return 1
+
+    manifest_path = workdir / args.manifest_name
+    manifest_path.write_text(
+        json.dumps(manifest.to_dict(), indent=2),
+        encoding="utf-8",
+    )
+    print(f"Wrote manifest {manifest_path}")
+
+    out_sig = args.output_signals
+    if out_sig and not Path(out_sig).is_absolute():
+        out_sig = str(workdir / out_sig)
+
+    result = run_otl_core(
+        manifest_path,
+        output_signals_path=out_sig,
+        cwd=workdir,
+    )
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr)
+    print(f"OTL_Core exit code: {result.returncode}")
+    return result.returncode
 
 
 def _cmd_run_two_feed(args: argparse.Namespace) -> int:
@@ -181,6 +262,40 @@ def build_parser() -> argparse.ArgumentParser:
     am.add_argument("-o", "--out", type=Path, required=True, help="Output OTL CSV")
     am.set_defaults(func=_cmd_align_merge)
 
+    sf = align_sub.add_parser(
+        "session-filter",
+        help="Filter OTL CSV rows by local session window (timezone + HH:MM)",
+    )
+    sf.add_argument(
+        "--input",
+        type=Path,
+        required=True,
+        help="Input OTL 3-column CSV",
+    )
+    sf.add_argument("-o", "--out", type=Path, required=True, help="Output OTL CSV")
+    sf.add_argument(
+        "--timezone",
+        required=True,
+        help="IANA zone, e.g. America/New_York",
+    )
+    sf.add_argument(
+        "--session-start",
+        required=True,
+        help="Inclusive start time HH:MM (local wall clock in --timezone)",
+    )
+    sf.add_argument(
+        "--session-end",
+        required=True,
+        help="Inclusive end time HH:MM (same day; overnight not supported)",
+    )
+    sf.add_argument(
+        "--weekdays-only",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Drop Saturday/Sunday in that timezone (default: true)",
+    )
+    sf.set_defaults(func=_cmd_align_session_filter)
+
     run = sub.add_parser("run", help="Run pipelines")
     run_sub = run.add_subparsers(dest="run_cmd", required=True)
 
@@ -243,6 +358,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="Signals CSV path (relative to workdir unless absolute)",
     )
     tf.set_defaults(func=_cmd_run_two_feed)
+
+    rg = run_sub.add_parser(
+        "graph",
+        help="Run pipeline from a *.graph.json (Python preprocess + OTL_Core)",
+    )
+    rg.add_argument(
+        "--workdir",
+        type=Path,
+        required=True,
+        help="Working directory for relative paths in the graph",
+    )
+    rg.add_argument(
+        "--graph",
+        type=Path,
+        required=True,
+        help="Path to graph JSON (graph_version 1)",
+    )
+    rg.add_argument(
+        "--manifest-name",
+        default="dispatch_manifest.json",
+        help="Manifest filename written under workdir",
+    )
+    rg.add_argument(
+        "--output-signals",
+        default=None,
+        help="Signals CSV path (relative to workdir unless absolute)",
+    )
+    rg.set_defaults(func=_cmd_run_graph)
 
     return p
 

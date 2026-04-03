@@ -10,6 +10,7 @@ Self-contained **manifest + CSV + OSL** so you can run `OTL_Core` and the Market
 | `minimal_shader.osl` | Surface shader; vector `out` for signals CSV |
 | `minimal_shader.oso` | **Generated** — run `run_fixture_test.sh` or `oslc` (not committed) |
 | `otl3col_feed_a.csv` / `otl3col_feed_b.csv` | **OTL 3-column** pairs for **`marketlab align merge`** / **`run two-feed`** ([PHASE3_ORCHESTRATION.md](../docs/PHASE3_ORCHESTRATION.md)) — overlapping `unix_ts`, not the same layout as `minimal_feed.csv` |
+| `phase3_two_feed.graph.json` | **Graph IR** example: **`align_merge`** → **feed** → **shader**; use **`marketlab run graph --workdir . --graph phase3_two_feed.graph.json`** from this folder (needs **`minimal_shader.oso`**) |
 
 ## Fetch Yahoo history via MarketLab (optional)
 

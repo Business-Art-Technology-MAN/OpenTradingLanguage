@@ -1,0 +1,37 @@
+{
+  "graph_version": "1",
+  "strategy_name": "phase3_two_feed_graph",
+  "version": "1",
+  "execution_order": ["do_merge", "feed_merged", "sh"],
+  "nodes": [
+    {
+      "id": "do_merge",
+      "type": "align_merge",
+      "params": {
+        "left_csv": "otl3col_feed_a.csv",
+        "right_csv": "otl3col_feed_b.csv",
+        "out_csv": "merged_feed_otl.csv"
+      }
+    },
+    {
+      "id": "feed_merged",
+      "type": "feed",
+      "params": {
+        "csv_path": "merged_feed_otl.csv"
+      }
+    },
+    {
+      "id": "sh",
+      "type": "shader",
+      "params": {
+        "family": "shader",
+        "node_type": "surface",
+        "scope": "global",
+        "osl_file": "minimal_shader.osl"
+      }
+    }
+  ],
+  "edges": [],
+  "getattribute_bindings": [],
+  "probe_targets": []
+}
