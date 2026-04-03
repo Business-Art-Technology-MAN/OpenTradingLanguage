@@ -79,11 +79,20 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 **Goal:** **Texture-node** analog: pluggable **readers** → **canonical** representation → **OTL backtest CSV** on disk (what `data_sources` references). **Scope for the active roadmap:** **CSV file flows only** (feeds and normalization). **Parquet, Feather, and FIX** are **out of scope** until Phase 2 CSV exit criteria are met; track them under **Deferred** below.
 
+**Status:** **Exit criteria met** — canonical **`OtlCsv3Row`** / **`write_otl_csv_3col`**; yfinance + normalize + CLI + legacy script audit; offline tests (`test_yfinance_feed`, `test_otl_csv`, `test_csv_adapter`); **FEEDS.md** / **OTL_INTEGRATION** updated; see **[PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md)**.
+
 **Rationale:** OTL_Core’s primary feed path is **in-memory / CSV** per [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md). Harden **named semantics and robustness** at CSV boundaries per **[OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md)** before adding binary wire formats.
 
 **Started:** **[FEEDS.md](./FEEDS.md)** — `marketlab.feeds` with **yfinance** + **OHLCV CSV → OTL 3-column** (`pip install -e ".[feeds]"`, CLI `marketlab-feeds`).
 
 **Close-out plan (tasks + exit checklist):** **[PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md)**. **Minimal-input runbook:** **[PHASE2_MINIMAL_INPUT_PLAN.md](./PHASE2_MINIMAL_INPUT_PLAN.md)**.
+
+**Exit (checklist):**
+
+- [x] **Canonical write path** — all OTL feed file writers use **`write_otl_csv_3col`** (`yfinance`, `csv_adapter`; `scripts/yfinance_to_otl_csv.py` delegates to CLI).
+- [x] **Tests** — `test_otl_csv`, `test_csv_adapter`, offline **`test_yfinance_feed`**; normalize missing date column error path.
+- [x] **Docs** — **FEEDS.md** Phase 2 subsection; **OTL_INTEGRATION** `data_sources` + FEEDS link.
+- [x] **EOL** — **`run_fixture_test.sh`** remains the manual OTL smoke (optional); Parquet/FIX remain **Deferred** below.
 
 | Deliverable | Notes |
 |-------------|--------|

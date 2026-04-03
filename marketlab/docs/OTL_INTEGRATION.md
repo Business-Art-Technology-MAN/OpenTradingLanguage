@@ -50,6 +50,8 @@ Must match **`otl::ManifestLoader`** in `src/otl_bridge/ManifestLoader.cpp`.
 
 Additional keys may exist in JSON; the C++ loader ignores unknown fields where not parsed.
 
+**`data_sources` CSV files** must match the **OTL backtest CSV** layout (`TickSample` / no header, three columns) in **[OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md)**. To **generate** compatible files from Yahoo or OHLCV exports, use **[FEEDS.md](./FEEDS.md)** (`marketlab-feeds` or the MarketLab **Feeds** panel).
+
 **Python:** build manifests with `marketlab.manifest.ExecutionManifest.to_dict()` so the shape stays aligned.
 
 ### Graph IR v1 (compiler)

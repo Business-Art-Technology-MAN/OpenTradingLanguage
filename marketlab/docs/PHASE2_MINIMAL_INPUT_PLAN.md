@@ -1,5 +1,7 @@
 # Phase 2 close — minimal-input execution plan
 
+**Executed:** repository work completed per this runbook (tests + docs + roadmap); optional **manual** `run_fixture_test.sh` remains for maintainers with a local OTL build.
+
 Use this when you want the work **finished without back-and-forth**. Product scope is **already fixed** in [ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md) (CSV-only; Parquet/FIX later) and [PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md). **No new feature decisions** are required to execute this plan.
 
 ---

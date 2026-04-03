@@ -12,6 +12,10 @@ unix_ts,price_tick,volume
 
 Each line is: **UTC epoch seconds (float)**, **last/close price**, **volume**.
 
+### Phase 2 exit (CSV data plane — met)
+
+The **canonical** materialization path is **`OtlCsv3Row`** + **`write_otl_csv_3col`** (`marketlab/feeds/otl_csv.py`). **yfinance** and **OHLCV normalize** both end there; **`scripts/yfinance_to_otl_csv.py`** delegates to **`marketlab.feeds.cli`**. Tests: `tests/test_otl_csv.py`, `tests/test_csv_adapter.py`, `tests/test_yfinance_feed.py` (offline yfinance path). End-to-end OTL smoke: **`marketlab/testdata/run_fixture_test.sh`**. Details: **[PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md)**.
+
 ---
 
 ## Install (optional adapters)
