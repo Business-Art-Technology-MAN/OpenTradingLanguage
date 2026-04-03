@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Phase 3.5 stack — layer 0: feed → vector out (no cin input).
+//   oslc -Isrc/shaders otl_stack_a.osl -o otl_stack_a.oso
+
+#include "stdosl.h"
+
+surface otl_stack_a(output vector out = vector(0, 0, 0))
+{
+    float p = 0;
+    getattribute("otl_price_tick", p);
+    out = vector(1.0, p, 0.0);
+}

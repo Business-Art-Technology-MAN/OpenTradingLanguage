@@ -32,6 +32,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include <algorithm>
+
 using namespace OSL;
 
 namespace {
@@ -179,6 +181,30 @@ build_shader_searchpath(const std::filesystem::path& manifest_dir,
     return joined;
 }
 
+/// Union of search paths from each layer’s `osl_file` (deduplicated).
+static std::string
+merge_shader_searchpaths(const std::filesystem::path& manifest_dir,
+                         const std::vector<const otl::ManifestNode*>& layers, const std::string& cwd)
+{
+    std::unordered_set<std::string> seen;
+    std::string merged;
+    for (const auto* nd : layers) {
+        std::string sp = build_shader_searchpath(manifest_dir, nd->osl_file, cwd);
+        std::vector<std::string> dirs;
+        OIIO::Filesystem::searchpath_split(sp, dirs);
+        for (const auto& d : dirs) {
+            if (d.empty())
+                continue;
+            if (seen.insert(d).second) {
+                if (!merged.empty())
+                    merged += ':';
+                merged += d;
+            }
+        }
+    }
+    return merged;
+}
+
 }  // namespace
 
 namespace otl {
@@ -195,7 +221,8 @@ find_first_shader_with_osl(const std::vector<ManifestNode>& nodes)
 
 struct SegmentPlan {
     std::string feed_id;
-    const ManifestNode* shader_node = nullptr;
+    /// Ordered OSL layers for this feed (`ShaderGroup` + `ConnectShaders` when |layers|>1).
+    std::vector<const ManifestNode*> shader_layers;
 };
 
 /// Split execution_order into [feed, shader…] segments (next feed starts a new segment).
@@ -240,7 +267,7 @@ compute_manifest_segments(const ExecutionManifestView& view,
                   + " second feed before shaders that belong to it, e.g. ... feed, sh_2, pf)";
             return false;
         }
-        seg.shader_node = shaders.back();
+        seg.shader_layers = std::move(shaders);
         out.push_back(std::move(seg));
     }
 
@@ -259,7 +286,7 @@ compute_manifest_segments(const ExecutionManifestView& view,
     std::string feed_key = "corn_data_feeder";
     if (!view.data_sources.count(feed_key))
         feed_key = view.data_sources.begin()->first;
-    out.push_back({std::move(feed_key), sh});
+    out.push_back({ std::move(feed_key), { sh } });
     return true;
 }
 
@@ -347,16 +374,35 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
     impl_->view         = &view;
     impl_->output_sink  = opts.output_sink;
 
-    const bool segment_mode = opts.segment_feed_id && opts.segment_feed_id[0]
-                              && opts.segment_shader_node != nullptr;
+    const bool segment_mode
+        = opts.segment_feed_id && opts.segment_feed_id[0]
+          && ((opts.segment_shader_layer_count > 0 && opts.segment_shader_layers)
+              || opts.segment_shader_node != nullptr);
+
+    std::vector<const ManifestNode*> layers;
 
     if (segment_mode) {
-        impl_->shader_node      = static_cast<const ManifestNode*>(opts.segment_shader_node);
         impl_->segment_index    = opts.segment_index;
         impl_->feed_id_for_sink = opts.segment_feed_id;
+        if (opts.segment_shader_layer_count > 0 && opts.segment_shader_layers) {
+            layers.assign(opts.segment_shader_layers,
+                          opts.segment_shader_layers + opts.segment_shader_layer_count);
+        } else if (opts.segment_shader_node) {
+            layers.push_back(static_cast<const ManifestNode*>(opts.segment_shader_node));
+        } else {
+            std::cerr << "OTL_Core: segment run missing shader stack.\n";
+            impl_.reset();
+            return 1;
+        }
     } else {
-        impl_->shader_node = find_first_shader_with_osl(view.nodes);
         impl_->segment_index = 0;
+        const ManifestNode* sh = find_first_shader_with_osl(view.nodes);
+        if (!sh) {
+            std::cerr << "OTL_Core: no node with osl_file in manifest — skipping OSL run.\n";
+            impl_.reset();
+            return 2;
+        }
+        layers.push_back(sh);
         std::string feed_key = "corn_data_feeder";
         if (!view.data_sources.count(feed_key)) {
             if (view.data_sources.empty()) {
@@ -371,11 +417,12 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
         impl_->feed_id_for_sink = std::move(feed_key);
     }
 
-    if (!impl_->shader_node) {
-        std::cerr << "OTL_Core: no node with osl_file in manifest — skipping OSL run.\n";
+    if (layers.empty()) {
+        std::cerr << "OTL_Core: no OSL layers to run.\n";
         impl_.reset();
         return 2;
     }
+    impl_->shader_node = layers.back();
 
     std::filesystem::path manifest_dir = std::filesystem::path(manifest_path).parent_path();
 
@@ -433,27 +480,24 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
     register_closures(impl_->shadingsys);
 
     std::string cwd = std::filesystem::current_path().string();
-    std::string shader_searchpath
-        = build_shader_searchpath(manifest_dir, impl_->shader_node->osl_file, cwd);
+    std::string shader_searchpath = merge_shader_searchpaths(manifest_dir, layers, cwd);
     impl_->shadingsys->attribute("searchpath:shader", shader_searchpath);
     std::cout << "OTL_Core: searchpath:shader=" << shader_searchpath << '\n';
 
-    ustring layer_name(impl_->shader_node->id.c_str());
-    const std::string master_str = shader_basename(impl_->shader_node->osl_file);
-    ustring shader_master(master_str.c_str());
-
-    {
+    // Verify each layer’s .oso exists on the merged search path.
+    for (const auto* nd : layers) {
+        const std::string master_str = shader_basename(nd->osl_file);
         std::vector<std::string> oso_dirs;
         OIIO::Filesystem::searchpath_split(shader_searchpath, oso_dirs);
         const bool oso_testcwd = oso_dirs.empty();
         const std::string oso_found = OIIO::Filesystem::searchpath_find(
             master_str + ".oso", oso_dirs, oso_testcwd);
         if (oso_found.empty()) {
-            const std::filesystem::path osl_resolved = resolve_manifest_relative_path(
-                manifest_dir, impl_->shader_node->osl_file);
+            const std::filesystem::path osl_resolved
+                = resolve_manifest_relative_path(manifest_dir, nd->osl_file);
             std::cerr << "OTL_Core: no .oso file for shader master \"" << master_str << "\" "
-                      << "(OSL loads \"" << master_str << ".oso\" from searchpath:shader).\n"
-                      << "  osl_file (manifest): " << impl_->shader_node->osl_file << "\n"
+                      << "(layer id \"" << nd->id << "\").\n"
+                      << "  osl_file (manifest): " << nd->osl_file << "\n"
                       << "  Resolved .osl: " << osl_resolved.string() << "\n"
                       << "  searchpath:shader=" << shader_searchpath << "\n"
                       << "  Compile next to the .osl (or any directory on the search path), e.g.\n"
@@ -467,18 +511,46 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
     }
 
     impl_->group = impl_->shadingsys->ShaderGroupBegin(ustring("otl_market_group"));
-    impl_->shadingsys->Shader(*impl_->group, "surface", shader_master, layer_name);
+    if (layers.size() == 1) {
+        const ManifestNode* nd = layers[0];
+        ustring layer_name(nd->id.c_str());
+        const std::string master_str = shader_basename(nd->osl_file);
+        ustring shader_master(master_str.c_str());
+        impl_->shadingsys->Shader(*impl_->group, "surface", shader_master, layer_name);
+    } else {
+        std::cout << "OTL_Core: shader group — " << layers.size()
+                  << " OSL layers (ConnectShaders: out → cin between consecutive layers).\n";
+        for (const auto* nd : layers) {
+            ustring layer_name(nd->id.c_str());
+            const std::string master_str = shader_basename(nd->osl_file);
+            ustring shader_master(master_str.c_str());
+            impl_->shadingsys->Shader(*impl_->group, "surface", shader_master, layer_name);
+        }
+        for (size_t li = 0; li + 1 < layers.size(); ++li) {
+            ustring src_l(layers[li]->id.c_str());
+            ustring dst_l(layers[li + 1]->id.c_str());
+            if (!impl_->shadingsys->ConnectShaders(*impl_->group, src_l, "out", dst_l,
+                                                   "cin")) {
+                std::cerr << "OTL_Core: ConnectShaders failed: " << layers[li]->id
+                          << ".out → " << layers[li + 1]->id
+                          << ".cin (stack layers in execution_order; layers 1..N−1 need "
+                             "`vector cin`.)\n";
+                shutdown_impl();
+                return 1;
+            }
+        }
+    }
     impl_->shadingsys->ShaderGroupEnd(*impl_->group);
 
     impl_->thread_info = impl_->shadingsys->create_thread_info();
     impl_->ctx         = impl_->shadingsys->get_context(impl_->thread_info);
 
-    // Surface shaders list `output closure color Ci` first. Binding that as the
-    // primary AOV would register a closure-typed symloc; LLVM skips copying
-    // closures to the output arena (see llvm_instance.cpp), so the buffer stays
-    // zero — CsvTickShaderSink would then emit all-zero out_* columns. Use the
-    // first non-closure output (e.g. `output vector out`).
-    OSLQuery q = impl_->shadingsys->oslquery(*impl_->group, 0);
+    // Surface shaders list `output closure color Ci` first. Use the first non-closure
+    // output on the **last** group layer (signals sink).
+    int num_group_layers = 0;
+    impl_->shadingsys->getattribute(impl_->group.get(), "num_layers", num_group_layers);
+    const int q_layer = std::max(0, num_group_layers - 1);
+    OSLQuery q = impl_->shadingsys->oslquery(*impl_->group, q_layer);
     for (size_t i = 0; i < q.nparams(); ++i) {
         const OSLQuery::Parameter* p = q.getparam(i);
         if (p && p->isoutput && !p->isclosure) {
@@ -488,12 +560,13 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
         }
     }
     if (impl_->out_param_name.empty()) {
+        const std::string last_master = shader_basename(layers.back()->osl_file);
         std::cerr << "OTL_Core: could not find output parameter on shader layer.\n"
-                  << "  Shader master name: \"" << master_str << "\" (expects "
-                  << master_str << ".oso on searchpath)\n"
+                  << "  Last layer id: \"" << layers.back()->id << "\" master \"" << last_master
+                  << "\"\n"
                   << "  searchpath:shader=" << shader_searchpath << '\n'
-                  << "  Hint: oslc -o <dir>/" << master_str << ".oso "
-                  << impl_->shader_node->osl_file << "\n";
+                  << "  Hint: oslc -o <dir>/" << last_master << ".oso "
+                  << layers.back()->osl_file << "\n";
         shutdown_impl();
         return 1;
     }
@@ -713,15 +786,29 @@ run_manifest_shading(const char* manifest_path, const ExecutionManifestView& vie
     }
 
     for (size_t si = 0; si < segments.size(); ++si) {
+        const auto& seg = segments[si];
+        if (seg.shader_layers.empty()) {
+            std::cerr << "OTL_Core: internal error — empty shader_layers for segment.\n";
+            return 1;
+        }
         std::cout << "── Segment " << (si + 1) << "/" << segments.size() << " — feed \""
-                  << segments[si].feed_id << "\" → shader \"" << segments[si].shader_node->id
-                  << "\" ──\n";
+                  << seg.feed_id << "\" → ";
+        if (seg.shader_layers.size() == 1) {
+            std::cout << "shader \"" << seg.shader_layers[0]->id << "\" ──\n";
+        } else {
+            std::cout << "shader stack";
+            for (const auto* nd : seg.shader_layers)
+                std::cout << " \"" << nd->id << "\"";
+            std::cout << " ──\n";
+        }
 
         MarketShadingRun run;
         MarketShadingInitOptions opt2 = opts;
-        opt2.segment_feed_id     = segments[si].feed_id.c_str();
-        opt2.segment_shader_node = static_cast<const void*>(segments[si].shader_node);
-        opt2.segment_index       = si;
+        opt2.segment_feed_id            = seg.feed_id.c_str();
+        opt2.segment_shader_layers      = seg.shader_layers.data();
+        opt2.segment_shader_layer_count = seg.shader_layers.size();
+        opt2.segment_shader_node        = static_cast<const void*>(seg.shader_layers.back());
+        opt2.segment_index              = si;
         int rc = run.init(manifest_path, view, opt2);
         if (rc != 0)
             return rc;

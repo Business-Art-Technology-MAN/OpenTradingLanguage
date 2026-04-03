@@ -1,0 +1,26 @@
+{
+  "strategy_name": "minimal_stack_fixture",
+  "version": "1",
+  "execution_order": ["corn_data_feeder", "stk_a", "stk_b"],
+  "nodes": [
+    {
+      "id": "stk_a",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "otl_stack_a.osl"
+    },
+    {
+      "id": "stk_b",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "otl_stack_b.osl"
+    }
+  ],
+  "data_sources": {
+    "corn_data_feeder": "minimal_feed.csv"
+  },
+  "getattribute_bindings": [],
+  "probe_targets": []
+}

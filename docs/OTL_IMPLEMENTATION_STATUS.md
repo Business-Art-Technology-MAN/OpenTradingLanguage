@@ -12,7 +12,7 @@ This tracks [OTL_LAYERED_IO_ARCHITECTURE_PROMPT.md](./OTL_LAYERED_IO_ARCHITECTUR
 | Python `yfinance` normalizer | **Helper script** — `scripts/yfinance_to_otl_csv.py` (optional `yfinance`) |
 | Manifest `data_bindings` / `io_schema_version` in C++ loader | **Not done** — optional future |
 | `IMultiInstrumentSeriesSource` | **Not done** — future |
-| **Multi-layer `ShaderGroup` + layer connections** (`ConnectShaders`-style) in OTL_Core | **Not done** — **Phase 3.5** in [marketlab/docs/ROADMAP_LOOKDEV_PIPELINE.md](../marketlab/docs/ROADMAP_LOOKDEV_PIPELINE.md); **reference:** OSL [*The Big Picture* — shader groups, layers, connections](https://open-shading-language.readthedocs.io/en/main/bigpicture.html#shader-groups-layers-and-connections), [Chapter 9 — Describing shader groups](https://open-shading-language.readthedocs.io/en/main/shadergroups.html). |
+| **Multi-layer `ShaderGroup` + layer connections** (`ConnectShaders`-style) in OTL_Core | **MVP done** — `src/otl_core/otl_run.cpp`: multiple `Shader()` layers per feed segment, `ConnectShaders(src,"out",dst,"cin")` between consecutive layers; signals sink uses **last** layer. Fixture: [marketlab/testdata/minimal_stack_manifest.json](../marketlab/testdata/minimal_stack_manifest.json) + `otl_stack_*.osl` (compile with `oslc` from `testdata/` per [run_fixture_test.sh](../marketlab/testdata/run_fixture_test.sh)). **Reference:** OSL [*The Big Picture*](https://open-shading-language.readthedocs.io/en/main/bigpicture.html#shader-groups-layers-and-connections). |
 
 ---
 

@@ -146,7 +146,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 **Code touchpoints (planned):** `src/otl_core/otl_run.cpp`, `ShadingSystem` group API, `marketlab/graph/`, [OTL_IMPLEMENTATION_STATUS.md](../../docs/OTL_IMPLEMENTATION_STATUS.md).
 
-**Exit:** Fixture manifest with **≥2 connected OSL layers** on **one** feed runs end-to-end; docs cite OSL **Big Picture** + **shader groups** chapter; **unit tests** on group wiring.
+**Exit (MVP met):** [minimal_stack_manifest.json](../testdata/minimal_stack_manifest.json) with **two** OSL layers (`stk_a` → `stk_b`) runs under **`OTL_Core`**; consecutive layers connect **`out` → `cin`** (layers **1…N−1** must declare `vector cin`). **Still open:** manifest-declared **custom** port names, **>2** layers under CI, automated **ctest** for stack fixture.
 
 ---
 

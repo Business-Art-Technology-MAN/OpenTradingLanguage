@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Phase 3.5 stack — layer 1: receives `cin` from otl_stack_a.out (ConnectShaders).
+//   oslc -Isrc/shaders otl_stack_b.osl -o otl_stack_b.oso
+
+#include "stdosl.h"
+
+surface otl_stack_b(vector cin = vector(0, 0, 0), output vector out = vector(0, 0, 0))
+{
+    out = cin * 2.0;
+}

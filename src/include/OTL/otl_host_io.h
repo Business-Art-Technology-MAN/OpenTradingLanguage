@@ -13,6 +13,8 @@
 
 namespace otl {
 
+struct ManifestNode;  // otl_bridge/ManifestLoader.hpp — forward decl for shader stack options
+
 /// One tick of scalar inputs used to populate RenderState, ShaderGlobals, and stream
 /// vector3 bindings. Layout is stable for host ↔ OSL bridge code.
 struct TickSample {
@@ -93,9 +95,14 @@ private:
 struct MarketShadingInitOptions {
     const IMarketSeriesSource* series_source = nullptr;
     ITickShaderSink* output_sink             = nullptr;
-    /// Multi-segment: manifest `data_sources` key and shader node (set together; opaque in this header).
+    /// Multi-segment: manifest `data_sources` key and shader stack (set together).
     const char* segment_feed_id = nullptr;
+    /// Legacy single-layer: last OSL node for this segment (used when `segment_shader_layer_count==0`).
     const void* segment_shader_node = nullptr;
+    /// Phase 3.5: ordered OSL layers (`ShaderGroup` + `ConnectShaders`); when >0, overrides single
+    /// `segment_shader_node` for init (last layer is still exposed via `segment_shader_node` for sinks).
+    const ManifestNode* const* segment_shader_layers = nullptr;
+    size_t segment_shader_layer_count                = 0;
     size_t segment_index = 0;
 };
 
