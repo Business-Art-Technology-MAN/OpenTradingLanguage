@@ -1,0 +1,11 @@
+{
+  "strategy_name": "untitled_strategy",
+  "version": "1",
+  "execution_order": [],
+  "nodes": [],
+  "graph_edges": [],
+  "socket_checks": [],
+  "getattribute_bindings": [],
+  "data_sources": {},
+  "probe_targets": []
+}

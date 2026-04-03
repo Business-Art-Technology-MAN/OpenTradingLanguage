@@ -1,6 +1,9 @@
 
 ## Description
 
+<!-- Pull requests that only change `marketlab/ui/` may use template `marketlab_ui.md` -->
+<!-- (Gaffer parity + locality checklist). -->
+
 <!-- Please provide a description of what this PR is meant to fix, and  -->
 <!-- how it works (if it's not going to be very clear from the code).   -->
 

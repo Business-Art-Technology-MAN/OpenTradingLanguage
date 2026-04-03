@@ -2,7 +2,9 @@
 
 #include <OTL/otl_csv_sink.h>
 
+#include <filesystem>
 #include <iomanip>
+#include <system_error>
 
 namespace otl {
 
@@ -40,6 +42,17 @@ write_csv_string_field(std::ostream& o, const char* s)
 
 CsvTickShaderSink::CsvTickShaderSink(const std::string& path, std::string* err_msg)
 {
+    namespace fs = std::filesystem;
+    fs::path fp(path);
+    std::error_code ec;
+    if (fp.has_parent_path()) {
+        fs::create_directories(fp.parent_path(), ec);
+        if (ec) {
+            if (err_msg)
+                *err_msg = "could not create parent directory";
+            return;
+        }
+    }
     auto f = std::make_unique<std::ofstream>(path, std::ios::out | std::ios::trunc);
     if (!f->is_open()) {
         if (err_msg)
@@ -61,7 +74,7 @@ CsvTickShaderSink::on_tick(const ShaderTickOutput& out)
     std::ostream& o = *file_;
 
     if (!header_written_) {
-        o << "tick_index,layer_id,output_param_name";
+        o << "tick_index,segment_index,feed_id,layer_id,output_param_name";
         o << ",feed_unix_ts,feed_price,feed_volume,feed_open_interest,feed_dt,feed_spread,feed_price_ma10";
         for (int i = 0; i < out.num_float_components; ++i)
             o << ",out_" << i;
@@ -69,7 +82,9 @@ CsvTickShaderSink::on_tick(const ShaderTickOutput& out)
         header_written_ = true;
     }
 
-    o << out.tick_index << ',';
+    o << out.tick_index << ',' << out.segment_index << ',';
+    write_csv_string_field(o, out.feed_id);
+    o << ',';
     write_csv_string_field(o, out.layer_id);
     o << ',';
     write_csv_string_field(o, out.output_param_name);

@@ -3,11 +3,18 @@ import type { EditorView } from "@codemirror/view";
 import { invoke } from "@tauri-apps/api/core";
 import { mountGraphFlowEditor, type GraphEditorMountApi } from "./graphEditorMount";
 import {
+  addAnalyticsNodeToManifest,
   addFeedToManifest,
+  addOutputSinkNodeToManifest,
+  addPortfolioNodeToManifest,
   addShaderNodeToManifest,
   buildGraphModel,
   createEmptyManifest,
+  isAnalyticsNode,
   isFeedOnlyId,
+  isOutputSinkNode,
+  isPortfolioNode,
+  isShaderParamNode,
   moveExecutionOrder,
   parseManifestJson,
   removeNodeOrFeedFromManifest,
@@ -15,6 +22,10 @@ import {
   uniqueNodeId,
   type ParsedManifest,
 } from "./manifest";
+import {
+  mergeOslDefaultsIntoParams,
+  parseSurfaceParamsFromOsl,
+} from "./oslSurfaceParams";
 import {
   renderFeedNodePanel,
   renderManifestOverviewPanel,
@@ -26,6 +37,18 @@ import {
   manifestToGraph,
   parseGraphJson,
 } from "./graphIr";
+import { runAnalyticsPipeline } from "./analyticsPipeline";
+import type { AnalyticsSnapshot } from "./analyticsMetrics";
+import {
+  getPortfolioWritePayloads,
+  getSinkWritePayloads,
+  runHostOutputPipeline,
+} from "./hostOutputPipeline";
+import {
+  renderAnalyticsPanel,
+  renderOutputSinkPanel,
+  renderPortfolioPanel,
+} from "./hostNodePanels";
 import { renderShaderParamPanel } from "./shaderParamsPanel";
 import {
   createShaderEditor,
@@ -138,43 +161,52 @@ app.innerHTML = `
         </section>
       </div>
     </aside>
-    <main class="ml-panel ml-graph" aria-label="Graph">
-      <div class="ml-panel-header">Graph / Shader</div>
+    <main class="ml-panel ml-graph" aria-label="Strategy graph and code">
+      <div class="ml-workspace-tabbar" role="presentation">
+        <div class="ml-workspace-tablist" role="tablist" aria-label="Workspace">
+          <button type="button" class="ml-workspace-tab ml-workspace-tab-active" id="ml-workspace-tab-graph" role="tab" aria-selected="true" aria-controls="ml-tab-panel-graph">Graph</button>
+          <button type="button" class="ml-workspace-tab" id="ml-workspace-tab-osl" role="tab" aria-selected="false" aria-controls="ml-tab-panel-osl">OSL / OTL</button>
+        </div>
+      </div>
       <div class="ml-panel-body ml-graph-body">
-        <div class="ml-graph-top">
-          <div id="ml-manifest-summary" class="ml-manifest-summary" hidden>
-            <div class="ml-manifest-summary-row">
-              <span id="ml-manifest-strategy" class="ml-manifest-summary-name"></span>
-              <span id="ml-manifest-version" class="ml-manifest-summary-ver"></span>
-            </div>
-            <ul id="ml-manifest-warnings" class="ml-manifest-warnings" hidden></ul>
-          </div>
-          <div id="ml-graph-network" class="ml-graph-network" aria-label="Strategy execution graph"></div>
-          <p id="ml-graph-network-hint" class="ml-placeholder ml-graph-network-hint">Paste a manifest path or browse; the node network appears here.</p>
-        </div>
-        <div class="ml-graph-editor-stack">
-          <div class="ml-shader-section">
-            <div class="ml-shader-toolbar">
-              <label class="ml-shader-label" for="ml-shader-path">OSL / OTL source</label>
-              <div class="ml-shader-tabs-row">
-                <div id="ml-shader-tabs" class="ml-shader-tabs" role="tablist" aria-label="Open shaders"></div>
-                <button type="button" class="ml-btn ml-btn-compact" id="ml-shader-tab-new" title="New shader tab">+</button>
+        <div class="ml-workspace-tab-panels">
+          <div id="ml-tab-panel-graph" class="ml-workspace-tab-panel" role="tabpanel" aria-labelledby="ml-workspace-tab-graph">
+            <div class="ml-graph-top">
+              <div id="ml-manifest-summary" class="ml-manifest-summary" hidden>
+                <div class="ml-manifest-summary-row">
+                  <span id="ml-manifest-strategy" class="ml-manifest-summary-name"></span>
+                  <span id="ml-manifest-version" class="ml-manifest-summary-ver"></span>
+                </div>
+                <ul id="ml-manifest-warnings" class="ml-manifest-warnings" hidden></ul>
               </div>
-              <div class="ml-field-row">
-                <input id="ml-shader-path" type="text" spellcheck="false" placeholder="/path/to/shader.osl" />
-                <button type="button" class="ml-btn ml-btn-compact" id="ml-pick-shader" title="Open .osl or .otl">Browse…</button>
-                <button type="button" class="ml-btn ml-btn-compact" id="ml-shader-reload" title="Reload from disk">Reload</button>
-                <button type="button" class="ml-btn ml-btn-compact" id="ml-shader-save" title="Save (Ctrl+S)">Save</button>
-              </div>
-              <span id="ml-shader-dirty" class="ml-shader-dirty" hidden>Unsaved changes</span>
+              <div id="ml-graph-network" class="ml-graph-network" aria-label="Strategy execution graph"></div>
+              <p id="ml-graph-network-hint" class="ml-placeholder ml-graph-network-hint">Paste a manifest path or browse; the node network appears here.</p>
             </div>
-            <div id="ml-shader-editor-root" class="ml-cm-root" aria-label="OSL / OTL source editor"></div>
           </div>
-          <aside class="ml-log-dock" aria-label="OTL_Core log output">
-            <div class="ml-log-dock-header">OTL / Log</div>
-            <pre class="ml-log" id="ml-log"></pre>
-          </aside>
+          <div id="ml-tab-panel-osl" class="ml-workspace-tab-panel" role="tabpanel" aria-labelledby="ml-workspace-tab-osl" hidden>
+            <div class="ml-shader-section">
+              <div class="ml-shader-toolbar">
+                <label class="ml-shader-label" for="ml-shader-path">OSL / OTL source</label>
+                <div class="ml-shader-tabs-row">
+                  <div id="ml-shader-tabs" class="ml-shader-tabs" role="tablist" aria-label="Open shaders"></div>
+                  <button type="button" class="ml-btn ml-btn-compact" id="ml-shader-tab-new" title="New shader tab">+</button>
+                </div>
+                <div class="ml-field-row">
+                  <input id="ml-shader-path" type="text" spellcheck="false" placeholder="/path/to/shader.osl" />
+                  <button type="button" class="ml-btn ml-btn-compact" id="ml-pick-shader" title="Open .osl or .otl">Browse…</button>
+                  <button type="button" class="ml-btn ml-btn-compact" id="ml-shader-reload" title="Reload from disk">Reload</button>
+                  <button type="button" class="ml-btn ml-btn-compact" id="ml-shader-save" title="Save (Ctrl+S)">Save</button>
+                </div>
+                <span id="ml-shader-dirty" class="ml-shader-dirty" hidden>Unsaved changes</span>
+              </div>
+              <div id="ml-shader-editor-root" class="ml-cm-root" aria-label="OSL / OTL source editor"></div>
+            </div>
+          </div>
         </div>
+        <aside class="ml-log-dock" aria-label="OTL_Core log output">
+          <div class="ml-log-dock-header">OTL / Log</div>
+          <pre class="ml-log" id="ml-log"></pre>
+        </aside>
       </div>
     </main>
     <aside class="ml-panel ml-side ml-side-shelves" aria-label="Backtest and parameters">
@@ -265,7 +297,18 @@ function ensureGraphEditorMount(): void {
       renderParamPanel();
       updateManifestSaveButton();
     },
+    onShaderParamChange: (nodeId, key, value) => {
+      if (!manifestWorkingCopy) return;
+      const n = manifestWorkingCopy.nodes.find((x) => x.id === nodeId);
+      if (!n) return;
+      n.params[key] = value;
+      manifestParamsDirty = true;
+      redrawGraphWithSelection();
+      if (selectedGraphNodeId === nodeId) renderParamPanel();
+      updateManifestSaveButton();
+    },
     onNodeSelect: (id) => {
+      shaderParamOslOrder = null;
       selectedGraphNodeId = id;
       renderParamPanel();
     },
@@ -283,6 +326,18 @@ function ensureGraphEditorMount(): void {
       manifestWorkingCopy
         ? uniqueNodeId(manifestWorkingCopy, "sh")
         : `sh_${Date.now().toString(36)}`,
+    getUniquePortfolioId: () =>
+      manifestWorkingCopy
+        ? uniqueNodeId(manifestWorkingCopy, "pf")
+        : `pf_${Date.now().toString(36)}`,
+    getUniqueOutputId: () =>
+      manifestWorkingCopy
+        ? uniqueNodeId(manifestWorkingCopy, "out")
+        : `out_${Date.now().toString(36)}`,
+    getUniqueAnalyticsId: () =>
+      manifestWorkingCopy
+        ? uniqueNodeId(manifestWorkingCopy, "viz")
+        : `viz_${Date.now().toString(36)}`,
   });
 }
 const manifestSummaryEl = document.querySelector<HTMLDivElement>("#ml-manifest-summary")!;
@@ -295,6 +350,10 @@ const paramIntroEl = document.querySelector<HTMLParagraphElement>("#ml-param-int
 let manifestWorkingCopy: ParsedManifest | null = null;
 let selectedGraphNodeId: string | null = null;
 let manifestParamsDirty = false;
+/** Last Run: analytics node id → snapshot (wealth + metrics). */
+let lastAnalyticsByNodeId = new Map<string, AnalyticsSnapshot>();
+/** OSL declaration order for param rows after last "Discover from OSL". */
+let shaderParamOslOrder: string[] | null = null;
 const outputInput = document.querySelector<HTMLInputElement>("#ml-output")!;
 const runBtn = document.querySelector<HTMLButtonElement>("#ml-run")!;
 const otlHint = document.querySelector<HTMLDivElement>("#ml-otl-exe-hint")!;
@@ -613,6 +672,48 @@ shaderPathInput.addEventListener("input", () => {
   renderShaderTabBar();
 });
 
+const WORKSPACE_TAB_KEY = "marketlab.workspaceTab.v1";
+
+function applyWorkspaceTab(which: "graph" | "osl"): void {
+  const graphBtn = document.querySelector<HTMLButtonElement>("#ml-workspace-tab-graph");
+  const oslBtn = document.querySelector<HTMLButtonElement>("#ml-workspace-tab-osl");
+  const graphPanel = document.querySelector<HTMLDivElement>("#ml-tab-panel-graph");
+  const oslPanel = document.querySelector<HTMLDivElement>("#ml-tab-panel-osl");
+  if (!graphBtn || !oslBtn || !graphPanel || !oslPanel) return;
+  const isGraph = which === "graph";
+  graphBtn.classList.toggle("ml-workspace-tab-active", isGraph);
+  oslBtn.classList.toggle("ml-workspace-tab-active", !isGraph);
+  graphBtn.setAttribute("aria-selected", String(isGraph));
+  oslBtn.setAttribute("aria-selected", String(!isGraph));
+  graphPanel.hidden = !isGraph;
+  oslPanel.hidden = isGraph;
+  try {
+    localStorage.setItem(WORKSPACE_TAB_KEY, which);
+  } catch {
+    /* ignore */
+  }
+  if (isGraph) {
+    requestAnimationFrame(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+  }
+}
+
+document.querySelector("#ml-workspace-tab-graph")?.addEventListener("click", () => {
+  applyWorkspaceTab("graph");
+});
+document.querySelector("#ml-workspace-tab-osl")?.addEventListener("click", () => {
+  applyWorkspaceTab("osl");
+});
+
+let initialWorkspaceTab: "graph" | "osl" = "graph";
+try {
+  if (localStorage.getItem(WORKSPACE_TAB_KEY) === "osl") initialWorkspaceTab = "osl";
+} catch {
+  /* ignore */
+}
+applyWorkspaceTab(initialWorkspaceTab);
+
 function setShaderControlsEnabled(on: boolean): void {
   shaderControlsEnabled = on;
   shaderPathInput.disabled = !on;
@@ -709,6 +810,85 @@ function pathRelativeToManifest(
   return t;
 }
 
+/** Resolve `relativePath` from manifest directory (for reading osl_file). Browser-only fallback. */
+function resolveManifestSiblingPath(
+  manifestPath: string,
+  relativePath: string,
+): string {
+  const norm = (s: string) => s.replace(/\\/g, "/");
+  const trimmed = relativePath.trim();
+  if (!trimmed) return "";
+  if (/^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith("/")) {
+    return norm(trimmed);
+  }
+  const m = norm(manifestPath);
+  const dir = m.includes("/") ? m.slice(0, m.lastIndexOf("/")) : "";
+  const rel = norm(trimmed).replace(/^\/+/, "");
+  if (!dir) return rel;
+  return `${dir}/${rel}`;
+}
+
+/**
+ * Resolve paths next to the manifest file. In Tauri, uses the host (canonical manifest dir);
+ * plain string join would resolve relative to the app cwd (e.g. `src-tauri/`), which is wrong.
+ */
+async function resolveManifestSiblingPathTauri(
+  manifestPath: string,
+  relativePath: string,
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    return resolveManifestSiblingPath(manifestPath, relativePath);
+  }
+  return await invoke<string>("resolve_manifest_sibling_path", {
+    manifestPath,
+    relativePath,
+  });
+}
+
+async function discoverShaderParamsFromOsl(): Promise<void> {
+  if (!isTauriRuntime() || !manifestWorkingCopy || !selectedGraphNodeId) return;
+  const n = manifestWorkingCopy.nodes.find((x) => x.id === selectedGraphNodeId);
+  if (!n || !isShaderParamNode(n) || !n.oslFile?.trim()) {
+    setLog(escapeHtml("Select a shader node with osl_file set."), true);
+    return;
+  }
+  const manPath = manifestInput.value.trim();
+  if (!manPath) {
+    setLog(
+      escapeHtml(
+        "Set the manifest path first (used to resolve osl_file relative to the manifest folder).",
+      ),
+      true,
+    );
+    return;
+  }
+  const abs = await resolveManifestSiblingPathTauri(manPath, n.oslFile.trim());
+  try {
+    const raw = await invoke<string>("read_text_file", { path: abs });
+    const discovered = parseSurfaceParamsFromOsl(raw);
+    const inputs = discovered.filter((d) => !d.isOutput);
+    const { merged, addedKeys } = mergeOslDefaultsIntoParams(n.params, inputs);
+    n.params = merged;
+    shaderParamOslOrder = inputs.map((d) => d.name);
+    manifestParamsDirty = true;
+    const msg =
+      addedKeys.length > 0
+        ? `Discovered ${inputs.length} input parameter(s); added ${addedKeys.length}: ${addedKeys.join(", ")}.`
+        : `Found ${inputs.length} input parameter(s); manifest already had entries for each name.`;
+    setLog(escapeHtml(`${msg} (${abs})`), false);
+    redrawGraphWithSelection();
+    renderParamPanel();
+    updateManifestSaveButton();
+  } catch (e) {
+    setLog(
+      escapeHtml(
+        `Could not read OSL at ${abs}: ${e instanceof Error ? e.message : String(e)}`,
+      ),
+      true,
+    );
+  }
+}
+
 async function browseFeedCsv(feedId: string): Promise<void> {
   if (!manifestWorkingCopy || !isTauriRuntime()) return;
   const { open } = await import("@tauri-apps/plugin-dialog");
@@ -750,6 +930,30 @@ async function addShaderNodeInteractive(): Promise<void> {
   renderParamPanel();
 }
 
+/** Assign osl_file for the graph-selected shader node (same path rules as Add shader…). */
+async function assignShaderPathToSelectedNode(): Promise<void> {
+  if (!manifestWorkingCopy || !isTauriRuntime() || !selectedGraphNodeId) return;
+  const n = manifestWorkingCopy.nodes.find((x) => x.id === selectedGraphNodeId);
+  if (!n) return;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const f = await open({
+    title: "Choose OSL shader",
+    filters: [
+      { name: "OSL / OTL", extensions: ["osl", "otl"] },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  const abs = dialogPickResultPath(f);
+  if (!abs) return;
+  const manPath = manifestInput.value.trim();
+  const rel = manPath ? pathRelativeToManifest(manPath, abs) : abs;
+  n.oslFile = rel;
+  manifestParamsDirty = true;
+  redrawGraphWithSelection();
+  renderParamPanel();
+  updateManifestSaveButton();
+}
+
 async function addFeedInteractive(): Promise<void> {
   if (!manifestWorkingCopy || !isTauriRuntime()) return;
   const { open } = await import("@tauri-apps/plugin-dialog");
@@ -768,6 +972,118 @@ async function addFeedInteractive(): Promise<void> {
   addFeedToManifest(manifestWorkingCopy, id, rel);
   manifestParamsDirty = true;
   redrawGraphWithSelection();
+  renderParamPanel();
+}
+
+function addPortfolioInteractive(): void {
+  if (!manifestWorkingCopy) return;
+  const id = uniqueNodeId(manifestWorkingCopy, "pf");
+  addPortfolioNodeToManifest(manifestWorkingCopy, id);
+  manifestParamsDirty = true;
+  redrawGraphWithSelection();
+  renderParamPanel();
+}
+
+function addOutputSinkInteractive(): void {
+  if (!manifestWorkingCopy) return;
+  const id = uniqueNodeId(manifestWorkingCopy, "out");
+  addOutputSinkNodeToManifest(manifestWorkingCopy, id);
+  manifestParamsDirty = true;
+  redrawGraphWithSelection();
+  renderParamPanel();
+}
+
+function addAnalyticsInteractive(): void {
+  if (!manifestWorkingCopy) return;
+  const id = uniqueNodeId(manifestWorkingCopy, "viz");
+  addAnalyticsNodeToManifest(manifestWorkingCopy, id);
+  manifestParamsDirty = true;
+  redrawGraphWithSelection();
+  renderParamPanel();
+}
+
+async function browseOutputSinkPathForSelected(): Promise<void> {
+  if (!manifestWorkingCopy || !selectedGraphNodeId || !isTauriRuntime()) return;
+  const n = manifestWorkingCopy.nodes.find((x) => x.id === selectedGraphNodeId);
+  if (!n || !isOutputSinkNode(n)) return;
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  const manPath = manifestInput.value.trim();
+  const defaultPath = n.params.file_path?.trim() || "signals/output.csv";
+  const p = await save({
+    title: "Save output sink file as",
+    filters: [{ name: "CSV", extensions: ["csv"] }],
+    defaultPath,
+  });
+  if (typeof p !== "string" || !p.length) return;
+  const rel = manPath ? pathRelativeToManifest(manPath, p) : p;
+  n.params.file_path = rel;
+  manifestParamsDirty = true;
+  redrawGraphWithSelection();
+  renderParamPanel();
+  updateManifestSaveButton();
+}
+
+async function persistHostOutputsAfterBacktest(
+  manifestPath: string,
+  otlCsvPathResolved: string,
+): Promise<void> {
+  if (!manifestWorkingCopy || !isTauriRuntime() || !otlCsvPathResolved) return;
+  const m = manifestWorkingCopy;
+  const needsHost = m.nodes.some(
+    (n) =>
+      n.nodeType === "portfolio" ||
+      n.nodeType === "output_sink" ||
+      n.nodeType === "analytics",
+  );
+  if (!needsHost) return;
+
+  let text: string;
+  try {
+    text = await invoke<string>("read_text_file", { path: otlCsvPathResolved });
+  } catch (e) {
+    setLog(
+      escapeHtml(`Host pipeline: could not read OTL signals CSV: ${String(e)}`),
+      true,
+    );
+    return;
+  }
+
+  const { texts, warnings } = runHostOutputPipeline(m, text);
+  for (const w of warnings) setLog(escapeHtml(w), true);
+
+  for (const p of getPortfolioWritePayloads(m, texts)) {
+    let abs: string;
+    try {
+      abs = await resolveManifestSiblingPathTauri(manifestPath, p.relativePath);
+    } catch (e) {
+      setLog(escapeHtml(`Portfolio artifact ${p.relativePath}: ${String(e)}`), true);
+      continue;
+    }
+    try {
+      await invoke("write_text_file", { path: abs, contents: p.contents });
+    } catch (e) {
+      setLog(escapeHtml(`Portfolio artifact ${p.relativePath}: ${String(e)}`), true);
+    }
+  }
+  for (const w of getSinkWritePayloads(m, texts)) {
+    let abs: string;
+    try {
+      abs = await resolveManifestSiblingPathTauri(manifestPath, w.relativePath);
+    } catch (e) {
+      setLog(escapeHtml(`Output sink ${w.relativePath}: ${String(e)}`), true);
+      continue;
+    }
+    try {
+      await invoke("write_text_file", { path: abs, contents: w.contents });
+    } catch (e) {
+      setLog(escapeHtml(`Output sink ${w.relativePath}: ${String(e)}`), true);
+    }
+  }
+
+  const { results: analyticsResults, warnings: analyticsWarnings } =
+    runAnalyticsPipeline(m, texts);
+  lastAnalyticsByNodeId = analyticsResults;
+  for (const w of analyticsWarnings) setLog(escapeHtml(w), true);
   renderParamPanel();
 }
 
@@ -808,6 +1124,17 @@ function updateManifestSaveButton(): void {
 
 function renderParamPanel(): void {
   const handlers = {
+    onOslFileChange: (relativePath: string) => {
+      if (!manifestWorkingCopy || !selectedGraphNodeId) return;
+      const n = manifestWorkingCopy.nodes.find((x) => x.id === selectedGraphNodeId);
+      if (!n) return;
+      const t = relativePath.trim();
+      n.oslFile = t.length > 0 ? t : undefined;
+      manifestParamsDirty = true;
+      redrawGraphWithSelection();
+      updateManifestSaveButton();
+    },
+    onBrowseOsl: () => void assignShaderPathToSelectedNode(),
     onValueChange: (key: string, value: string) => {
       if (!manifestWorkingCopy || !selectedGraphNodeId) return;
       const n = manifestWorkingCopy.nodes.find((x) => x.id === selectedGraphNodeId);
@@ -852,10 +1179,12 @@ function renderParamPanel(): void {
     },
     onSaveManifest: () => void saveManifestToDisk(),
     onClearSelection: () => {
+      shaderParamOslOrder = null;
       selectedGraphNodeId = null;
       renderParamPanel();
       redrawGraphWithSelection();
     },
+    onDiscoverFromOsl: () => void discoverShaderParamsFromOsl(),
   };
 
   if (!manifestWorkingCopy) {
@@ -889,6 +1218,18 @@ function renderParamPanel(): void {
         },
         onAddShaderNode: () => void addShaderNodeInteractive(),
         onAddFeedNode: () => void addFeedInteractive(),
+        onAddPortfolioNode: () => {
+          addPortfolioInteractive();
+          updateManifestSaveButton();
+        },
+        onAddOutputNode: () => {
+          addOutputSinkInteractive();
+          updateManifestSaveButton();
+        },
+        onAddAnalyticsNode: () => {
+          addAnalyticsInteractive();
+          updateManifestSaveButton();
+        },
         onMoveOrder: (index, direction) => {
           moveExecutionOrder(manifestWorkingCopy!, index, direction);
           manifestParamsDirty = true;
@@ -901,7 +1242,10 @@ function renderParamPanel(): void {
           renderParamPanel();
         },
         onDeleteNodeOrFeed: (id) => {
-          if (selectedGraphNodeId === id) selectedGraphNodeId = null;
+          if (selectedGraphNodeId === id) {
+            selectedGraphNodeId = null;
+            shaderParamOslOrder = null;
+          }
           removeNodeOrFeedFromManifest(manifestWorkingCopy!, id);
           manifestParamsDirty = true;
           redrawGraphWithSelection();
@@ -930,6 +1274,7 @@ function renderParamPanel(): void {
         onBrowseCsv: () => void browseFeedCsv(fid),
         onSaveManifest: () => void saveManifestToDisk(),
         onClearSelection: () => {
+          shaderParamOslOrder = null;
           selectedGraphNodeId = null;
           renderParamPanel();
           redrawGraphWithSelection();
@@ -942,10 +1287,109 @@ function renderParamPanel(): void {
 
   const node = manifestWorkingCopy.nodes.find((n) => n.id === selectedGraphNodeId) ?? null;
   paramIntroEl.hidden = true;
+
+  if (node && isPortfolioNode(node)) {
+    renderPortfolioPanel(paramPanelEl, node, {
+      manifestPathSet: manifestInput.value.trim().length > 0,
+      dirty: manifestParamsDirty,
+      handlers: {
+        onParamChange: (key, value) => {
+          if (!manifestWorkingCopy || !selectedGraphNodeId) return;
+          const n = manifestWorkingCopy.nodes.find((x) => x.id === selectedGraphNodeId);
+          if (!n) return;
+          n.params[key] = value;
+          manifestParamsDirty = true;
+          updateManifestSaveButton();
+        },
+        onSaveManifest: () => void saveManifestToDisk(),
+        onClearSelection: () => {
+          shaderParamOslOrder = null;
+          selectedGraphNodeId = null;
+          renderParamPanel();
+          redrawGraphWithSelection();
+        },
+      },
+    });
+    updateManifestSaveButton();
+    return;
+  }
+
+  if (node && isOutputSinkNode(node)) {
+    renderOutputSinkPanel(paramPanelEl, node, {
+      manifestPathSet: manifestInput.value.trim().length > 0,
+      dirty: manifestParamsDirty,
+      browseDisabled: !isTauriRuntime(),
+      handlers: {
+        onParamChange: (key, value) => {
+          if (!manifestWorkingCopy || !selectedGraphNodeId) return;
+          const n = manifestWorkingCopy.nodes.find((x) => x.id === selectedGraphNodeId);
+          if (!n) return;
+          n.params[key] = value;
+          manifestParamsDirty = true;
+          updateManifestSaveButton();
+        },
+        onBrowsePath: () => void browseOutputSinkPathForSelected(),
+        onSaveManifest: () => void saveManifestToDisk(),
+        onClearSelection: () => {
+          shaderParamOslOrder = null;
+          selectedGraphNodeId = null;
+          renderParamPanel();
+          redrawGraphWithSelection();
+        },
+      },
+    });
+    updateManifestSaveButton();
+    return;
+  }
+
+  if (node && isAnalyticsNode(node)) {
+    renderAnalyticsPanel(paramPanelEl, node, {
+      manifestPathSet: manifestInput.value.trim().length > 0,
+      dirty: manifestParamsDirty,
+      snapshot: lastAnalyticsByNodeId.get(node.id) ?? null,
+      handlers: {
+        onParamChange: (key, value) => {
+          if (!manifestWorkingCopy || !selectedGraphNodeId) return;
+          const n = manifestWorkingCopy.nodes.find((x) => x.id === selectedGraphNodeId);
+          if (!n) return;
+          n.params[key] = value;
+          manifestParamsDirty = true;
+          updateManifestSaveButton();
+        },
+        onSaveManifest: () => void saveManifestToDisk(),
+        onClearSelection: () => {
+          shaderParamOslOrder = null;
+          selectedGraphNodeId = null;
+          renderParamPanel();
+          redrawGraphWithSelection();
+        },
+      },
+    });
+    updateManifestSaveButton();
+    return;
+  }
+
   renderShaderParamPanel(paramPanelEl, node, {
     manifestPathSet: manifestInput.value.trim().length > 0,
     dirty: manifestParamsDirty,
     handlers,
+    keysOrder: shaderParamOslOrder,
+    discover:
+      node && isShaderParamNode(node)
+        ? {
+            disabled:
+              !isTauriRuntime() ||
+              !manifestInput.value.trim() ||
+              !node.oslFile?.trim(),
+            hint: !isTauriRuntime()
+              ? "Desktop app (Tauri) only"
+              : !manifestInput.value.trim()
+                ? "Set manifest path to resolve osl_file"
+                : !node.oslFile?.trim()
+                  ? "Set osl_file on this node"
+                  : null,
+          }
+        : undefined,
   });
   updateManifestSaveButton();
 }
@@ -985,7 +1429,9 @@ async function refreshManifestGraph(): Promise<void> {
   graphEditorApi?.syncFromManifest(null, null);
   manifestWorkingCopy = null;
   selectedGraphNodeId = null;
+  shaderParamOslOrder = null;
   manifestParamsDirty = false;
+  lastAnalyticsByNodeId = new Map();
   manifestSummaryEl.hidden = true;
   manifestWarningsEl.replaceChildren();
   manifestWarningsEl.hidden = true;
@@ -1256,6 +1702,12 @@ runBtn.addEventListener("click", async () => {
     setLog(parts.map(escapeHtml).join("\n"), result.exitCode !== 0);
 
     if (result.exitCode === 0 && outputInput.value.trim()) {
+      const manPath = manifestInput.value.trim();
+      const outResolved = await resolveManifestSiblingPathTauri(
+        manPath,
+        outputInput.value.trim(),
+      );
+      await persistHostOutputsAfterBacktest(manPath, outResolved);
       await loadSignalsPreview();
     } else if (result.exitCode === 0 && !outputInput.value.trim()) {
       showSignalsPlaceholder("Add an output CSV path to preview signals.");

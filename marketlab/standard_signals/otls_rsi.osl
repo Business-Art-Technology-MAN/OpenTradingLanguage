@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Standard OTL signal: RSI-style momentum proxy from one bar change.
+//
+// Classic RSI uses N bars of gains/losses; OTL_Core does not persist arbitrary
+// shader state between ticks. This version uses the last bar only:
+//   RS = gain / (loss + eps),  RSI = 100 - 100/(1+RS), normalized to [0,1] in out.x
+//
+// Tunable: edit RSI_SMOOTH below. For production RSI, post-process CSV offline or
+// extend the host to expose rolling sums.
+//
+// Output vector:
+//   x — RSI / 100 (0..1)
+//   y — otl_price_tick
+//   z — single-bar change (price - prev_price)
+//
+// Compile:
+//   build/bin/oslc marketlab/standard_signals/otls_rsi.osl -o marketlab/standard_signals/otls_rsi.oso
+
+#include "stdosl.h"
+
+#define RSI_SMOOTH 1e-8
+
+surface otls_rsi(output vector out = vector(0, 0, 0))
+{
+    float price = 0;
+    getattribute("otl_price_tick", price);
+
+    multivector prev_state;
+    getattribute("otl_prev_mv", prev_state);
+    multivector e_price = multivector(0, 1, 0, 0, 0, 0, 0, 0);
+    float prev_price = dot(prev_state, e_price);
+
+    float chg = price - prev_price;
+    float gain = max(0.0, chg);
+    float loss = max(0.0, -chg);
+    float rs = gain / (loss + RSI_SMOOTH);
+    float rsi = 100.0 - 100.0 / (1.0 + rs);
+
+    out = vector(rsi / 100.0, price, chg);
+}

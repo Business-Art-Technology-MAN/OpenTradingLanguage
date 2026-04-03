@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Standard OTL signal: Bollinger-style envelope around otl_price_ma10 (proxy bands).
+//
+// Full Bollinger uses rolling stddev; this shader uses a fast proxy width from
+// |price - ma10| so it runs with per-tick host data only (no N-bar window in OSL).
+//
+// Tunable: edit BOLL_K below (or fork the shader). Manifest `params` in OTL_Core
+// are stream bindings, not OSL uniforms — see README.md.
+//
+// Output vector:
+//   x — %B proxy: position within [lower, upper], roughly 0..1 when bands spread
+//   y — middle band (ma10)
+//   z — price
+//
+// Compile:
+//   build/bin/oslc marketlab/standard_signals/otls_bollinger.osl -o marketlab/standard_signals/otls_bollinger.oso
+
+#include "stdosl.h"
+
+#define BOLL_K 2.0
+
+surface otls_bollinger(output vector out = vector(0, 0, 0))
+{
+    float price = 0, ma10 = 0;
+    getattribute("otl_price_tick", price);
+    getattribute("otl_price_ma10", ma10);
+
+    float mid = ma10;
+    float dev = abs(price - mid);
+    float half_width = max(1e-8, BOLL_K * dev);
+    float upper = mid + half_width;
+    float lower = mid - half_width;
+    float span = upper - lower;
+    float pct_b = (span > 1e-12) ? ((price - lower) / span) : 0.5;
+
+    out = vector(pct_b, mid, price);
+}

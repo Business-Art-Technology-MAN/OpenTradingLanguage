@@ -22,7 +22,9 @@ Stable reference for `TickSample`, shader outputs, and the signals CSV written b
 
 | Field | Meaning |
 |-------|--------|
-| `tick_index` | Loop index (bar index for OHLCV feeds) |
+| `tick_index` | Loop index within the current feed×strategy segment |
+| `segment_index` | Which segment (0-based) for multi-feed / multi-strategy manifests |
+| `feed_id` | `data_sources` key for the CSV driving this segment |
 | `layer_id` | Shader node id from manifest |
 | `output_param_name` | Primary OSL output parameter |
 | `num_float_components` | Width of `values` (e.g. 8 for multivector) |
@@ -35,7 +37,9 @@ Stable reference for `TickSample`, shader outputs, and the signals CSV written b
 
 **Header (one line):**
 
-`tick_index,layer_id,output_param_name,feed_unix_ts,feed_price,feed_volume,feed_open_interest,feed_dt,feed_spread,feed_price_ma10,out_0,out_1,...`
+`tick_index,segment_index,feed_id,layer_id,output_param_name,feed_unix_ts,feed_price,feed_volume,feed_open_interest,feed_dt,feed_spread,feed_price_ma10,out_0,out_1,...`
+
+Multi-segment manifests use `execution_order` like `feed_a, strat_a, feed_b, strat_b` (each **feed** starts a new segment; the **last** shader node with `osl_file` in that block is the strategy for that feed). Downstream tools concatenate or aggregate by `segment_index` / `feed_id` for portfolio-style workflows.
 
 **CLI:** `OTL_Core --manifest <path.json> --output-signals <path.csv>`
 

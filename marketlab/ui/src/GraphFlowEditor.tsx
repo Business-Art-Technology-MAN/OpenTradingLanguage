@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
 } from "react";
 import {
@@ -16,6 +17,7 @@ import {
   useEdgesState,
   Handle,
   Position,
+  ConnectionMode,
   type Connection,
   type Edge,
   type Node,
@@ -32,17 +34,31 @@ import {
   type FlowNodeData,
 } from "./graphFlowBridge";
 import type { GraphEditorHandle } from "./graphEditorTypes";
+import { SHADER_GRAPH_RESERVED_KEYS } from "./graphIr";
 
 type Props = {
   onGraphChange: (m: ParsedManifest) => void;
   onNodeSelect: (id: string | null) => void;
+  onShaderParamChange?: (nodeId: string, key: string, value: string) => void;
   getMeta: () => Pick<
     ParsedManifest,
     "strategyName" | "version" | "getattributeBindings" | "probeTargets"
   >;
   getUniqueFeedId: () => string;
   getUniqueShaderId: () => string;
+  getUniquePortfolioId: () => string;
+  getUniqueOutputId: () => string;
+  getUniqueAnalyticsId: () => string;
 };
+
+const SHADER_RESERVED = new Set<string>(SHADER_GRAPH_RESERVED_KEYS);
+
+const NUM_RE = /^-?\d*\.?\d+(?:[eE][+-]?\d+)?$/;
+
+function looksNumericString(s: string): boolean {
+  const t = s.trim();
+  return t.length > 0 && NUM_RE.test(t) && Number.isFinite(Number(t));
+}
 
 function graphTopoSig(nodes: Node[], edges: Edge[]): string {
   const n = nodes
@@ -81,9 +97,21 @@ function FeedNode({ data, selected }: NodeProps) {
   );
 }
 
-function ShaderNode({ data, selected }: NodeProps) {
+function ShaderNode({
+  id,
+  data,
+  selected,
+  onShaderParamChange,
+}: NodeProps & {
+  onShaderParamChange?: (nodeId: string, key: string, value: string) => void;
+}) {
   const d = data as FlowNodeData;
   const name = d.params.osl_file ?? "shader.osl";
+  const tunable = Object.entries(d.params)
+    .filter(([k]) => !SHADER_RESERVED.has(k))
+    .sort(([a], [b]) => a.localeCompare(b));
+  const rows = tunable.slice(0, 5);
+
   return (
     <div
       className={`ml-flow-node ml-flow-node-shader ${selected ? "ml-flow-node-sel" : ""}`}
@@ -93,15 +121,129 @@ function ShaderNode({ data, selected }: NodeProps) {
       <div className="ml-flow-node-sub">
         {name.length > 22 ? `${name.slice(0, 20)}…` : name}
       </div>
+      {rows.length > 0 && (
+        <div className="ml-flow-node-params">
+          {rows.map(([k, v]) => (
+            <label key={k} className="ml-flow-node-param">
+              <span className="ml-flow-node-param-k">{k}</span>
+              {looksNumericString(v) ? (
+                <input
+                  type="number"
+                  className="ml-flow-node-param-inp"
+                  step="any"
+                  value={v.trim()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onChange={(e) =>
+                    onShaderParamChange?.(id, k, e.target.value)
+                  }
+                />
+              ) : (
+                <input
+                  type="text"
+                  className="ml-flow-node-param-inp"
+                  value={v}
+                  spellCheck={false}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onChange={(e) =>
+                    onShaderParamChange?.(id, k, e.target.value)
+                  }
+                />
+              )}
+            </label>
+          ))}
+        </div>
+      )}
       <Handle type="source" position={Position.Right} id="out" />
     </div>
   );
 }
 
-const nodeTypes: NodeTypes = {
-  flowFeed: FeedNode,
-  flowShader: ShaderNode,
-};
+function PortfolioNode({ data, selected }: NodeProps) {
+  const d = data as FlowNodeData;
+  const mode = d.params.mode ?? "concat";
+  return (
+    <div
+      className={`ml-flow-node ml-flow-node-portfolio ${selected ? "ml-flow-node-sel" : ""}`}
+    >
+      {/* Left: many edges may terminate here (single target handle, OTL layer_ids). */}
+      <div className="ml-flow-portfolio-lane ml-flow-portfolio-lane-in">
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="in"
+          className="ml-flow-handle-portfolio-in"
+        />
+        <span className="ml-flow-portfolio-io-label">in</span>
+      </div>
+      <div className="ml-flow-portfolio-mid">
+        <div className="ml-flow-node-title">Portfolio</div>
+        <div className="ml-flow-node-sub">{mode}</div>
+      </div>
+      {/* Right: single fan-out to output / downstream portfolio. */}
+      <div className="ml-flow-portfolio-lane ml-flow-portfolio-lane-out">
+        <Handle
+          type="source"
+          position={Position.Right}
+          id="out"
+          className="ml-flow-handle-portfolio-out"
+        />
+        <span className="ml-flow-portfolio-io-label">out</span>
+      </div>
+    </div>
+  );
+}
+
+function OutputSinkNode({ data, selected }: NodeProps) {
+  const d = data as FlowNodeData;
+  const p = d.params.file_path ?? "";
+  return (
+    <div
+      className={`ml-flow-node ml-flow-node-output ${selected ? "ml-flow-node-sel" : ""}`}
+    >
+      <div className="ml-flow-portfolio-lane ml-flow-portfolio-lane-in ml-flow-output-lane-in">
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="in"
+          className="ml-flow-handle-portfolio-in"
+        />
+        <span className="ml-flow-portfolio-io-label">in</span>
+      </div>
+      <div className="ml-flow-portfolio-mid">
+        <div className="ml-flow-node-title">Output</div>
+        <div className="ml-flow-node-sub">
+          {p.length > 22 ? `${p.slice(0, 20)}…` : p || "sink"}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AnalyticsNode({ data, selected }: NodeProps) {
+  const d = data as FlowNodeData;
+  const col = d.params.return_column ?? "out_0";
+  return (
+    <div
+      className={`ml-flow-node ml-flow-node-analytics ${selected ? "ml-flow-node-sel" : ""}`}
+    >
+      <div className="ml-flow-portfolio-lane ml-flow-portfolio-lane-in ml-flow-analytics-lane-in">
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="in"
+          className="ml-flow-handle-portfolio-in"
+        />
+        <span className="ml-flow-portfolio-io-label">in</span>
+      </div>
+      <div className="ml-flow-portfolio-mid">
+        <div className="ml-flow-node-title">Analytics</div>
+        <div className="ml-flow-node-sub">
+          {col.length > 18 ? `${col.slice(0, 16)}…` : col}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function isValidConnection(
   conn: Connection | { source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null },
@@ -112,11 +254,19 @@ function isValidConnection(
   if (!s || !t) return false;
   const sd = s.data as FlowNodeData;
   const td = t.data as FlowNodeData;
+  if (sd.graphType === "output_sink" || sd.graphType === "analytics") return false;
+  if (td.graphType === "feed") return false;
   const sh = conn.sourceHandle ?? "out";
   const th = conn.targetHandle ?? "in";
   if (sh !== "out" || th !== "in") return false;
   if (sd.graphType === "feed" && td.graphType === "shader") return true;
   if (sd.graphType === "shader" && td.graphType === "shader") return true;
+  if (sd.graphType === "shader" && td.graphType === "portfolio") return true;
+  if (sd.graphType === "portfolio" && td.graphType === "portfolio") return true;
+  if (sd.graphType === "portfolio" && td.graphType === "output_sink") return true;
+  if (sd.graphType === "shader" && td.graphType === "output_sink") return true;
+  if (sd.graphType === "portfolio" && td.graphType === "analytics") return true;
+  if (sd.graphType === "shader" && td.graphType === "analytics") return true;
   return false;
 }
 
@@ -125,10 +275,27 @@ export const GraphFlowEditor = forwardRef<GraphEditorHandle, Props>(
     const {
       onGraphChange,
       onNodeSelect,
+      onShaderParamChange,
       getMeta,
       getUniqueFeedId,
       getUniqueShaderId,
+      getUniquePortfolioId,
+      getUniqueOutputId,
+      getUniqueAnalyticsId,
     } = props;
+
+    const nodeTypes = useMemo<NodeTypes>(
+      () => ({
+        flowFeed: FeedNode,
+        flowShader: (p: NodeProps) => (
+          <ShaderNode {...p} onShaderParamChange={onShaderParamChange} />
+        ),
+        flowPortfolio: PortfolioNode,
+        flowOutputSink: OutputSinkNode,
+        flowAnalytics: AnalyticsNode,
+      }),
+      [onShaderParamChange],
+    );
 
     const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
     const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -257,6 +424,76 @@ export const GraphFlowEditor = forwardRef<GraphEditorHandle, Props>(
       setNodes((ns) => [...ns, n]);
     }, [getUniqueShaderId, setNodes]);
 
+    const addPortfolio = useCallback(() => {
+      const id = getUniquePortfolioId();
+      const position = {
+        x: 520 + Math.random() * 60,
+        y: 80 + Math.random() * 40,
+      };
+      const n: Node = {
+        id,
+        type: "flowPortfolio",
+        position,
+        data: {
+          graphType: "portfolio",
+          params: {
+            mode: "concat",
+            upstream_ids: "",
+            artifact_path: "",
+            source_key: "otl",
+          },
+        } satisfies FlowNodeData,
+      };
+      posRef.current.set(id, position);
+      setNodes((ns) => [...ns, n]);
+    }, [getUniquePortfolioId, setNodes]);
+
+    const addOutput = useCallback(() => {
+      const id = getUniqueOutputId();
+      const position = {
+        x: 720 + Math.random() * 60,
+        y: 80 + Math.random() * 40,
+      };
+      const n: Node = {
+        id,
+        type: "flowOutputSink",
+        position,
+        data: {
+          graphType: "output_sink",
+          params: {
+            file_path: "signals/output.csv",
+            source_node: "",
+          },
+        } satisfies FlowNodeData,
+      };
+      posRef.current.set(id, position);
+      setNodes((ns) => [...ns, n]);
+    }, [getUniqueOutputId, setNodes]);
+
+    const addAnalytics = useCallback(() => {
+      const id = getUniqueAnalyticsId();
+      const position = {
+        x: 760 + Math.random() * 60,
+        y: 100 + Math.random() * 40,
+      };
+      const n: Node = {
+        id,
+        type: "flowAnalytics",
+        position,
+        data: {
+          graphType: "analytics",
+          params: {
+            source_node: "",
+            return_column: "out_0",
+            periods_per_year: "252",
+            risk_free_annual: "0",
+          },
+        } satisfies FlowNodeData,
+      };
+      posRef.current.set(id, position);
+      setNodes((ns) => [...ns, n]);
+    }, [getUniqueAnalyticsId, setNodes]);
+
     return (
       <div className="ml-flow-root">
         <ReactFlow
@@ -266,6 +503,7 @@ export const GraphFlowEditor = forwardRef<GraphEditorHandle, Props>(
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           nodeTypes={nodeTypes}
+          connectionMode={ConnectionMode.Strict}
           onNodeDragStop={onNodeDragStop}
           onNodesDelete={onNodesDelete}
           isValidConnection={(c) => isValidConnection(c, nodes)}
@@ -298,6 +536,19 @@ export const GraphFlowEditor = forwardRef<GraphEditorHandle, Props>(
               onClick={addShader}
             >
               + Shader
+            </button>
+            <button
+              type="button"
+              className="ml-btn ml-btn-compact"
+              onClick={addPortfolio}
+            >
+              + Portfolio
+            </button>
+            <button type="button" className="ml-btn ml-btn-compact" onClick={addOutput}>
+              + Output
+            </button>
+            <button type="button" className="ml-btn ml-btn-compact" onClick={addAnalytics}>
+              + Analytics
             </button>
           </Panel>
         </ReactFlow>

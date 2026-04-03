@@ -31,6 +31,10 @@ struct TickSample {
 /// second join (position/P&L remain outside OTL).
 struct ShaderTickOutput {
     size_t tick_index = 0;
+    /// Multi-segment manifests: which feed×strategy segment (0-based).
+    size_t segment_index = 0;
+    /// `data_sources` key for this segment’s CSV (null for legacy single-segment runs).
+    const char* feed_id = nullptr;
     const char* layer_id            = nullptr;
     const char* output_param_name   = nullptr;
     int num_float_components        = 0;
@@ -89,6 +93,10 @@ private:
 struct MarketShadingInitOptions {
     const IMarketSeriesSource* series_source = nullptr;
     ITickShaderSink* output_sink             = nullptr;
+    /// Multi-segment: manifest `data_sources` key and shader node (set together; opaque in this header).
+    const char* segment_feed_id = nullptr;
+    const void* segment_shader_node = nullptr;
+    size_t segment_index = 0;
 };
 
 }  // namespace otl

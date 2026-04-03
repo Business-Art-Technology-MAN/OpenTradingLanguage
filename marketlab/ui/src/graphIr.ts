@@ -29,7 +29,15 @@ export type GraphDocumentIr = {
   probeTargets: ParsedManifest["probeTargets"];
 };
 
-const SHADER_RESERVED = new Set(["family", "node_type", "scope", "osl_file"]);
+/** Graph IR / React Flow shader node param keys — not OSL tunables. */
+export const SHADER_GRAPH_RESERVED_KEYS = [
+  "family",
+  "node_type",
+  "scope",
+  "osl_file",
+] as const;
+
+const SHADER_RESERVED = new Set<string>(SHADER_GRAPH_RESERVED_KEYS);
 
 function asStr(v: unknown): string | undefined {
   return typeof v === "string" ? v : undefined;
@@ -171,9 +179,12 @@ function validateNodeParams(typeId: string, params: Record<string, string>): voi
     return;
   }
   if (typeId === "shader") {
-    for (const k of ["family", "node_type", "scope", "osl_file"] as const) {
+    for (const k of SHADER_GRAPH_RESERVED_KEYS) {
       if (!params[k]?.trim()) throw new Error(`shader node requires param "${k}".`);
     }
+    return;
+  }
+  if (typeId === "portfolio" || typeId === "output_sink" || typeId === "analytics") {
     return;
   }
   throw new Error(`unknown node type "${typeId}"`);
@@ -216,6 +227,30 @@ export function compileGraphToManifest(doc: GraphDocumentIr): ParsedManifest {
         oslFile: p.osl_file!.length > 0 ? p.osl_file : undefined,
         params: extra,
       });
+    } else if (node.type === "portfolio") {
+      manifestNodes.push({
+        id: node.id,
+        family: "host",
+        nodeType: "portfolio",
+        scope: node.params.scope?.trim() || "global",
+        params: { ...node.params },
+      });
+    } else if (node.type === "output_sink") {
+      manifestNodes.push({
+        id: node.id,
+        family: "host",
+        nodeType: "output_sink",
+        scope: node.params.scope?.trim() || "global",
+        params: { ...node.params },
+      });
+    } else if (node.type === "analytics") {
+      manifestNodes.push({
+        id: node.id,
+        family: "host",
+        nodeType: "analytics",
+        scope: node.params.scope?.trim() || "global",
+        params: { ...node.params },
+      });
     } else {
       throw new Error(`unsupported node type "${node.type}" for compile`);
     }
@@ -247,7 +282,7 @@ export function manifestToGraph(m: ParsedManifest): GraphDocumentIr {
   for (const sn of m.nodes) {
     if (!orderSet.has(sn.id)) {
       throw new Error(
-        `shader node "${sn.id}" must appear in execution_order for Graph IR export`,
+        `node "${sn.id}" must appear in execution_order for Graph IR export`,
       );
     }
   }
@@ -262,14 +297,22 @@ export function manifestToGraph(m: ParsedManifest): GraphDocumentIr {
       });
     } else if (shaders.has(oid)) {
       const sn = shaders.get(oid)!;
-      const params: Record<string, string> = {
-        family: sn.family,
-        node_type: sn.nodeType,
-        scope: sn.scope,
-      };
-      if (sn.oslFile != null && sn.oslFile.length > 0) params.osl_file = sn.oslFile;
-      Object.assign(params, sn.params);
-      nodes.push({ id: oid, type: "shader", params });
+      if (sn.nodeType === "portfolio") {
+        nodes.push({ id: oid, type: "portfolio", params: { ...sn.params } });
+      } else if (sn.nodeType === "output_sink") {
+        nodes.push({ id: oid, type: "output_sink", params: { ...sn.params } });
+      } else if (sn.nodeType === "analytics") {
+        nodes.push({ id: oid, type: "analytics", params: { ...sn.params } });
+      } else {
+        const params: Record<string, string> = {
+          family: sn.family,
+          node_type: sn.nodeType,
+          scope: sn.scope,
+        };
+        if (sn.oslFile != null && sn.oslFile.length > 0) params.osl_file = sn.oslFile;
+        Object.assign(params, sn.params);
+        nodes.push({ id: oid, type: "shader", params });
+      }
     } else {
       throw new Error(`execution_order step "${oid}" not in data_sources or nodes`);
     }

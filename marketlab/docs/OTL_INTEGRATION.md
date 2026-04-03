@@ -103,7 +103,7 @@ The desktop app (`marketlab/ui/`) runs the same command line as above via Rust *
 
 1. Set **`OTL_CORE_EXE`** to the `OTL_Core` binary **before** starting the app (the **Backtest** panel shows whether it is set).
 2. Enter **absolute paths** to the manifest JSON and, optionally, the output signals CSV.
-3. **Run backtest** calls `run_otl_backtest` → stdout/stderr appear in the **OSL / Log** panel.
+3. **Run backtest** calls `run_otl_backtest` → stdout/stderr appear in the **OTL / Log** strip (below the center workspace tabs).
 
 Browser-only `npm run dev` cannot spawn `OTL_Core`; use **`npm run tauri dev`**.
 
@@ -113,7 +113,7 @@ The UI also exposes **`read_signals_csv_preview`** (Tauri command): given manife
 
 **Manifest editing:** create or update strategy JSON from the **Parameters** shelf — **New…** writes a starter manifest; with no node selected, edit `strategy_name`, **Add feed…** / **Add shader…**, and **execution_order**. See [MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md).
 
-**Shader editing** (`read_text_file` / `write_text_file`): the **Graph / Shader** panel loads and saves UTF-8 **`.osl` / `.otl`** on disk.
+**Shader editing** (`read_text_file` / `write_text_file`): use the **OSL / OTL** tab in the center workspace (next to **Graph**) to load and save UTF-8 **`.osl` / `.otl`** on disk.
 
 **Compile on save** (`compile_osl_shader`): after a successful save of a **`.osl` / `.otl`** file, the app runs **`oslc`** with:
 
@@ -122,7 +122,7 @@ The UI also exposes **`read_signals_csv_preview`** (Tauri command): given manife
 | Include path (`-I`) | **`OSL_INCLUDE_DIR`** (folder containing `stdosl.h`), or **`OTL_CORE_EXE`** → parent `build/bin` → repo root → **`src/shaders`** |
 | `oslc` binary | **`OSLC_EXE`**, or **`build/bin/oslc`** next to **`OTL_CORE_EXE`**, else **`oslc`** on `PATH` |
 
-Output is **`<stem>.oso`** beside the source file. Compiler messages appear in **OSL / Log**; non-zero exit is highlighted.
+Output is **`<stem>.oso`** beside the source file. Compiler messages appear in the same **OTL / Log** strip (visible on both **Graph** and **OSL / OTL** tabs); non-zero exit is highlighted.
 
 ---
 

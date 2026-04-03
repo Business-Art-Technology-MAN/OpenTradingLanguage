@@ -1,0 +1,4 @@
+# OTL minimal fixture — backtest CSV (see otl::InMemoryMarketSeriesSource::load_from_backtest_csv)
+index,dt,price,volume,open_interest,spread,ma10
+0,1,100.0,1000.0,0.0,0.0,100.0
+1,1,101.5,1100.0,0.0,0.0,100.75

@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Minimal OTL fixture shader — non-closure vector output for --output-signals.
+// Compile: see run_fixture_test.sh or:
+//   oslc -Isrc/shaders minimal_shader.osl -o minimal_shader.oso
+
+#include "stdosl.h"
+
+surface minimal_shader(output vector out = vector(0, 0, 0))
+{
+    float p = 0;
+    getattribute("otl_price_tick", p);
+    out = vector(1.0, p, 0.0);
+}

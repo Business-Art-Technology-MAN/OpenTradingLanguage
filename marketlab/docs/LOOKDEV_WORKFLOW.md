@@ -4,6 +4,10 @@ This document translates ideas from **look development** in DCC tools (iterative
 
 References for mindset and vocabulary: [Gaffer documentation](https://www.gafferhq.org/documentation/) (node graphs, OSL, procedural workflows). MarketLab does not embed Gaffer; it **reuses the interaction pattern**.
 
+For the **target product model** — one graph, **portfolio/risk as signals**, unified node interface, OTL as implementation for some nodes — see **[GRAPH_SIGNAL_VISION.md](./GRAPH_SIGNAL_VISION.md)**.
+
+For a **systematic phased roadmap** (USD/OSL/Blender-inspired sequencing: IR → data → canvas → risk → viz), see **[ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md)**.
+
 ---
 
 ## 1. Pillars (analogs)

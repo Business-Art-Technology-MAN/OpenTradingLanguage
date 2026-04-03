@@ -1,0 +1,51 @@
+{
+  "strategy_name": "moving_average_Test",
+  "version": "1",
+  "execution_order": [
+    "feed_3",
+    "sh",
+    "feed",
+    "sh_2",
+    "viz"
+  ],
+  "nodes": [
+    {
+      "id": "sh",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "/home/jmitchell/OpenTradingLanguage/marketlab/standard_signals/otls_ma_cross.osl"
+    },
+    {
+      "id": "sh_2",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "/home/jmitchell/MarketLab_Project/shaders_library/market_rotor.osl",
+      "params": {
+        "sensitivity": "0.5",
+        "market_data": "vector(0, 0, 0)"
+      }
+    },
+    {
+      "id": "viz",
+      "family": "host",
+      "node_type": "analytics",
+      "scope": "global",
+      "params": {
+        "source_node": "",
+        "return_column": "out_0",
+        "periods_per_year": "252",
+        "risk_free_annual": "0"
+      }
+    }
+  ],
+  "graph_edges": [],
+  "socket_checks": [],
+  "getattribute_bindings": [],
+  "data_sources": {
+    "feed_3": "/home/jmitchell/SPY_otl.csv",
+    "feed": "/home/jmitchell/MarketLab_Project/data/GLD_vec3.csv"
+  },
+  "probe_targets": []
+}

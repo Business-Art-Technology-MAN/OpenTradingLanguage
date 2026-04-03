@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Standard OTL signal: slow MA vs price crossover (host feed provides otl_price_ma10).
+//
+// Output vector (CSV out_0, out_1, out_2):
+//   x — crossover impulse: +1 bullish cross, -1 bearish cross, 0 otherwise
+//   y — otl_price_tick
+//   z — otl_price_ma10 (slow MA from CSV column / host)
+//
+// Requires otl_prev_mv (previous host market lift) to detect bar-to-bar cross.
+//
+// Compile (from repo root; stdosl.h is found without -I for this tree’s oslc):
+//   build/bin/oslc marketlab/standard_signals/otls_ma_cross.osl -o marketlab/standard_signals/otls_ma_cross.oso
+
+#include "stdosl.h"
+
+surface otls_ma_cross(output vector out = vector(0, 0, 0))
+{
+    float price = 0, ma10 = 0;
+    getattribute("otl_price_tick", price);
+    getattribute("otl_price_ma10", ma10);
+
+    multivector prev_state;
+    getattribute("otl_prev_mv", prev_state);
+    multivector e_price = multivector(0, 1, 0, 0, 0, 0, 0, 0);
+    float prev_price = dot(prev_state, e_price);
+
+    float cross_up = (price > ma10 && prev_price <= ma10) ? 1.0 : 0.0;
+    float cross_dn = (price < ma10 && prev_price >= ma10) ? 1.0 : 0.0;
+    float impulse = cross_up - cross_dn;
+
+    out = vector(impulse, price, ma10);
+}

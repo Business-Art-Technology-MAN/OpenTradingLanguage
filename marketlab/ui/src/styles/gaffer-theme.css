@@ -176,6 +176,79 @@ body {
   min-height: 0;
 }
 
+.ml-workspace-tabbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  padding: 4px 6px 0;
+  border-bottom: 1px solid var(--ml-border-subtle);
+  background: var(--ml-bg-deep);
+}
+
+.ml-workspace-tablist {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+}
+
+.ml-workspace-tab {
+  padding: 6px 14px 8px;
+  margin: 0;
+  border: 1px solid var(--ml-border-subtle);
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  background: var(--ml-bg-deep);
+  color: var(--ml-text-dim);
+  font-family: var(--ml-font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ml-workspace-tab:hover {
+  color: var(--ml-text);
+  background: var(--ml-bg-panel);
+}
+
+.ml-workspace-tab.ml-workspace-tab-active {
+  color: var(--ml-text);
+  background: var(--ml-bg-panel);
+  border-color: var(--ml-border-focus);
+  position: relative;
+  z-index: 1;
+  margin-bottom: -1px;
+  padding-bottom: 9px;
+}
+
+.ml-workspace-tab-panels {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ml-workspace-tab-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.ml-workspace-tab-panel[hidden] {
+  display: none !important;
+}
+
+#ml-tab-panel-osl .ml-shader-section {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .ml-graph .ml-panel-body {
   display: flex;
   flex-direction: column;
@@ -192,12 +265,12 @@ body {
 }
 
 .ml-graph-top {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-height: 0;
-  max-height: min(40vh, 360px);
+  max-height: none;
   overflow: auto;
 }
 
@@ -246,8 +319,10 @@ body {
 }
 
 .ml-graph-network {
-  flex: 0 1 auto;
-  min-height: 280px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--ml-border-subtle);
   border-radius: 2px;
@@ -330,14 +405,6 @@ body {
   font-family: var(--ml-font-mono);
   font-size: 8px;
   pointer-events: none;
-}
-
-.ml-graph-editor-stack {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-  gap: 6px;
 }
 
 .ml-shader-section {
@@ -1067,14 +1134,19 @@ body {
   font-size: 10px;
 }
 
-/* React Flow graph editor */
+/* React Flow graph editor — fill #ml-graph-network (was fixed 280px and clipped the DAG) */
 .ml-flow-root {
   width: 100%;
-  height: 280px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .ml-flow-root .react-flow {
   --xy-background-color: var(--ml-bg-deep);
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .ml-flow-panel {
@@ -1106,6 +1178,95 @@ body {
   border-color: var(--ml-accent-muted);
 }
 
+/* Portfolio / output: explicit in (left, many→one) vs out (right). */
+.ml-flow-node-portfolio,
+.ml-flow-node-output {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  padding: 0;
+  min-height: 48px;
+}
+
+.ml-flow-node-portfolio {
+  min-width: 172px;
+  border-color: #7a6a9a;
+}
+
+.ml-flow-node-output {
+  min-width: 148px;
+  border-color: #8a7a6a;
+}
+
+.ml-flow-node-analytics {
+  min-width: 148px;
+  border-color: #6a9a8a;
+}
+
+.ml-flow-portfolio-lane {
+  position: relative;
+  flex-shrink: 0;
+  width: 22px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.ml-flow-portfolio-lane-in {
+  border-right: 1px solid var(--ml-border-subtle);
+}
+
+.ml-flow-portfolio-lane-out {
+  border-left: 1px solid var(--ml-border-subtle);
+}
+
+.ml-flow-output-lane-in {
+  border-right: 1px solid var(--ml-border-subtle);
+}
+
+.ml-flow-portfolio-mid {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.ml-flow-portfolio-io-label {
+  position: absolute;
+  bottom: 3px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ml-text-dim);
+  pointer-events: none;
+  line-height: 1;
+}
+
+.ml-flow-handle-portfolio-in,
+.ml-flow-handle-portfolio-out {
+  width: 6px !important;
+  height: 26px !important;
+  min-width: 6px !important;
+  min-height: 26px !important;
+  border-radius: 2px !important;
+  opacity: 1 !important;
+  border: 1px solid var(--ml-border-subtle) !important;
+  background: var(--ml-bg-elevated) !important;
+}
+
+.ml-flow-handle-portfolio-in {
+  background: rgba(106, 138, 170, 0.35) !important;
+}
+
+.ml-flow-handle-portfolio-out {
+  background: rgba(122, 106, 154, 0.4) !important;
+}
+
 .ml-flow-node-title {
   font-weight: 600;
   font-size: 11px;
@@ -1117,6 +1278,39 @@ body {
   font-size: 9px;
   color: var(--ml-text-dim);
   word-break: break-all;
+}
+
+.ml-flow-node-params {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 152px;
+}
+
+.ml-flow-node-param {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ml-flow-node-param-k {
+  font-size: 8px;
+  color: var(--ml-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-flow-node-param-inp {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 9px;
+  padding: 2px 4px;
+  border-radius: 2px;
+  border: 1px solid var(--ml-border-subtle);
+  background: var(--ml-bg-elevated);
+  color: var(--ml-text);
 }
 
 .ml-flow-handle-hidden {
@@ -1133,4 +1327,47 @@ body {
 
 .ml-flow-minimap {
   background: var(--ml-bg-deep) !important;
+}
+
+.ml-analytics-viz {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ml-analytics-metrics {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+
+.ml-analytics-metrics td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--ml-border-subtle);
+}
+
+.ml-analytics-metrics td:first-child {
+  color: var(--ml-text-dim);
+  width: 52%;
+}
+
+.ml-analytics-chart-wrap {
+  border: 1px solid var(--ml-border-subtle);
+  border-radius: 4px;
+  background: var(--ml-bg-deep);
+  padding: 4px;
+}
+
+.ml-analytics-chart-caption {
+  font-size: 8px;
+  color: var(--ml-text-dim);
+  margin-top: 4px;
+  text-align: center;
+}
+
+.ml-analytics-chart-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
 }

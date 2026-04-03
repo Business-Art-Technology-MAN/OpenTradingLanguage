@@ -69,6 +69,8 @@ MarketLab remains a separate product; **visual parity** is a UX goal, not an end
 
 ## 6. Acceptance checklist (UI review)
 
+Use this list for **manual UI review**, **Milestone UI v1** ([MILESTONE_UI_V1.md](./MILESTONE_UI_V1.md)), and PRs that change `marketlab/ui/`: copy into the description or use the repo template [`.github/PULL_REQUEST_TEMPLATE/marketlab_ui.md`](../../.github/PULL_REQUEST_TEMPLATE/marketlab_ui.md).
+
 - [ ] Default window layout matches Gaffer’s **panel balance** (graph dominant; parameters and secondary panels visible without feeling “empty” or “web app”).
 - [ ] Dark theme matches **contrast and border** quality (no harsh pure black/white).
 - [ ] Node graph **nodes and noodles** read as the same family as Gaffer at a screenshot distance.

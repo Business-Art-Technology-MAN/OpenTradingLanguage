@@ -7,6 +7,7 @@
 
 #include <otl_bridge/ManifestLoader.hpp>
 
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -75,9 +76,22 @@ main(int argc, char** argv)
         return 1;
     }
 
+    if (!std::filesystem::exists(manifest_path)) {
+        std::cerr << "OTL_Core: manifest not found (check path; relative paths are from OTL_Core's "
+                     "current working directory, not the manifest folder): "
+                  << manifest_path << '\n';
+        return 1;
+    }
+    if (std::filesystem::is_directory(manifest_path)) {
+        std::cerr << "OTL_Core: manifest path is a directory, not a file: " << manifest_path
+                  << '\n';
+        return 1;
+    }
+
     std::string json = readFile(manifest_path);
     if (json.empty()) {
-        std::cerr << "OTL_Core: could not read manifest: " << manifest_path << '\n';
+        std::cerr << "OTL_Core: could not read manifest (empty file or permission denied): "
+                  << manifest_path << '\n';
         return 1;
     }
 
@@ -139,19 +153,10 @@ main(int argc, char** argv)
         std::cout << "OTL_Core: writing signals CSV → " << output_signals_path << '\n';
     }
 
-    otl::MarketShadingRun run;
-    int rc = csv_sink ? run.init(manifest_path, v, init_opts) : run.init(manifest_path, v);
+    int rc = otl::run_manifest_shading(manifest_path, v, init_opts);
     if (rc == 2) {
         std::cout << "(no osl_file in manifest nodes — manifest summary only)\n";
         return 0;
     }
-    if (rc != 0)
-        return rc;
-
-    for (size_t row = 0; row < run.row_count(); ++row) {
-        rc = run.execute_tick(row);
-        if (rc != 0)
-            return rc;
-    }
-    return 0;
+    return rc;
 }

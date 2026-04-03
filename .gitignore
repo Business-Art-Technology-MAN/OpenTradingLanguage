@@ -17,6 +17,7 @@ tmp_*.osl
 
 # Compiled OSL object files (rebuild with oslc / testshade)
 examples/**/*.oso
+marketlab/**/*.oso
 
 # Optional local multivector GA smoke harness (sources + refs; not required to build)
 testsuite/multivector-ga/

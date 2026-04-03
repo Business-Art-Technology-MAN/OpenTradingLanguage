@@ -10,12 +10,17 @@ export type { GraphEditorHandle };
 export type GraphMountCallbacks = {
   onGraphChange: (m: ParsedManifest) => void;
   onNodeSelect: (id: string | null) => void;
+  /** Update manifest shader node.params from inline graph controls (non-reserved keys). */
+  onShaderParamChange?: (nodeId: string, key: string, value: string) => void;
   getMeta: () => Pick<
     ParsedManifest,
     "strategyName" | "version" | "getattributeBindings" | "probeTargets"
   >;
   getUniqueFeedId: () => string;
   getUniqueShaderId: () => string;
+  getUniquePortfolioId: () => string;
+  getUniqueOutputId: () => string;
+  getUniqueAnalyticsId: () => string;
 };
 
 export type GraphEditorMountApi = GraphEditorHandle;
