@@ -2,7 +2,13 @@
 
 This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.md](./GRAPH_SIGNAL_VISION.md)** using patterns from open **VFX / DCC** stacks. It is meant to be **worked top-to-bottom** within each phase; later phases assume earlier **contracts** exist.
 
-**Related docs:** [LOOKDEV_WORKFLOW.md](./LOOKDEV_WORKFLOW.md), [OTL_INTEGRATION.md](./OTL_INTEGRATION.md), [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md), [MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md).
+**Related docs**
+
+| Area | Documents |
+|------|-----------|
+| **Vision / workflow** | [GRAPH_SIGNAL_VISION.md](./GRAPH_SIGNAL_VISION.md), [LOOKDEV_WORKFLOW.md](./LOOKDEV_WORKFLOW.md), [MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md) |
+| **I/O contracts & requirements (parent repo)** | [OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md) — *robustness, named vs positional, execution vs analysis*; [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md); [OTL_IMPLEMENTATION_STATUS.md](../../docs/OTL_IMPLEMENTATION_STATUS.md) |
+| **MarketLab integration** | [OTL_INTEGRATION.md](./OTL_INTEGRATION.md), [FEEDS.md](./FEEDS.md), [BACKTESTER_E2E.md](./BACKTESTER_E2E.md), [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md) |
 
 ---
 
@@ -27,7 +33,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 2. **One runner contract** — Every executable node declares **inputs/outputs** and **backend** (`otl` | `python` | `native`); the **orchestrator** topologically sorts and dispatches.
 3. **OTL_Core stays honest** — Extend **`ManifestLoader` / OTL_Core** only when the **runtime** truly needs it; **Python-side** simulation of new nodes is fine until OTL catches up.
 4. **Incremental IPR** — Aim for **fast preview** on a **window** of ticks **before** full backtest, even if the first version is “re-run subgraph.”
-5. **Docs track code** — Each phase updates **OTL_INTEGRATION**, **LOOKDEV_WORKFLOW** backlog, and this roadmap **exit criteria**.
+5. **Docs track code** — Each phase updates **OTL_INTEGRATION**, **LOOKDEV_WORKFLOW** backlog, and this roadmap **exit criteria**. I/O design decisions should stay aligned with **[OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md)** and **[OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md)**.
 
 ---
 
@@ -39,7 +45,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 | Track | Work |
 |-------|------|
-| Parent repo | `OTL_Core`, `oslc`, `ManifestLoader`, [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md) |
+| Parent repo | `OTL_Core`, `oslc`, `ManifestLoader`, [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md), [OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md) |
 | MarketLab | Tauri shell, manifest path, backtest, **manifest builder** ([MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md)), shader save + compile |
 
 **Exit:** New developer can run **fixture** + **desktop** backtest per **OTL_INTEGRATION** — satisfied; see **[BACKTESTER_E2E.md](./BACKTESTER_E2E.md)** for the full UI → OTL → log flow.
@@ -69,21 +75,30 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 ---
 
-### Phase 2 — Data plane: sources & canonical types
+### Phase 2 — Data plane: sources & canonical types (**CSV-first**)
 
-**Goal:** **Texture-node** analog: pluggable **readers** → **canonical** in-memory (or Arrow) **series**.
+**Goal:** **Texture-node** analog: pluggable **readers** → **canonical** representation → **OTL backtest CSV** on disk (what `data_sources` references). **Scope for the active roadmap:** **CSV file flows only** (feeds and normalization). **Parquet, Feather, and FIX** are **out of scope** until Phase 2 CSV exit criteria are met; track them under **Deferred** below.
 
-**Started:** **[FEEDS.md](./FEEDS.md)** — `marketlab.feeds` with **yfinance** + **OHLCV CSV → OTL 3-column** (`pip install -e ".[feeds]"`, CLI `marketlab-feeds`). This is the **first** easy path from **market data → OTL `data_sources` CSV**.
+**Rationale:** OTL_Core’s primary feed path is **in-memory / CSV** per [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md). Harden **named semantics and robustness** at CSV boundaries per **[OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md)** before adding binary wire formats.
+
+**Started:** **[FEEDS.md](./FEEDS.md)** — `marketlab.feeds` with **yfinance** + **OHLCV CSV → OTL 3-column** (`pip install -e ".[feeds]"`, CLI `marketlab-feeds`).
 
 | Deliverable | Notes |
 |-------------|--------|
-| **Canonical tick / bar types** | Shared between Python runner and (later) OTL host expectations. |
-| **CSV** | Baseline OTL loader + **normalize** adapter for broker/Yahoo-shaped CSV. |
-| **Yahoo (yfinance)** | **Done** in `marketlab.feeds.yfinance` — emits OTL-compatible 3-column CSV. |
-| **Parquet / Feather** | Reader nodes + tests; align with [OTL_IO](../../docs/OTL_IO_CONTRACTS.md) where feeds enter OTL. |
-| **FIX / other** | Stub interfaces + **adapter** pattern; real parsers **incrementally**. |
+| **Canonical tick type (Python)** | **`OtlCsv3Row`** / OTL 3-column row — shared write path in `marketlab.feeds.otl_csv`; aligns with `TickSample` / `load_from_backtest_csv` ([OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md)). |
+| **CSV → OTL** | Baseline: **no-header** 3-column file for OTL; **normalize** adapter for broker/Yahoo-shaped OHLCV CSV ([FEEDS.md](./FEEDS.md)). |
+| **Yahoo (yfinance)** | **Done** — emits OTL-compatible CSV via `marketlab.feeds.yfinance`. |
+| **Tauri / CLI glue** | Feeds panel + `marketlab-feeds` CLI stay the **supported** paths to produce feed CSVs. |
+| **Tests & docs** | Golden paths for normalize + yfinance; **FEEDS.md** + **OTL_INTEGRATION** stay the operator reference. |
 
-**Exit:** Graph can include **source** nodes that **only** Python executes; **output** still feeds **signal** path via **compiled** manifest slice or **materialized** CSV for OTL.
+**Deferred (after Phase 2 CSV exit):**
+
+| Item | Notes |
+|------|--------|
+| **Parquet / Feather** | Reader → OTL CSV materialization or native `IMarketSeriesSource` — see [OTL_IMPLEMENTATION_STATUS.md](../../docs/OTL_IMPLEMENTATION_STATUS.md). |
+| **FIX / other venues** | Stub **adapter** interfaces only when the CSV-first pipeline is stable. |
+
+**Exit:** **CSV-only:** Any supported **source** path materializes a **valid OTL `data_sources` CSV**; optional **Python-only** source steps still **compile** to manifest paths OTL can load. Multi-format ingestion is **not** required for exit.
 
 ---
 
@@ -139,7 +154,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 | Deliverable | Notes |
 |-------------|--------|
 | **Chart / table preview** | In Tauri **webview** or export **PNG/SVG**. |
-| **Export** | Parquet, CSV, **notebook** bridge (optional). |
+| **Export** | **CSV** first; Parquet / **notebook** bridge optional later. |
 | **Run comparison** | Diff two signal runs ([LOOKDEV_WORKFLOW](./LOOKDEV_WORKFLOW.md) “diff” backlog). |
 
 **Exit:** **No Jupyter required** for a **minimal** visual **QC** loop.
@@ -171,7 +186,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 ## 5. Review cadence
 
-- **Quarterly:** Re-read **GRAPH_SIGNAL_VISION** and this roadmap; **check off** exit criteria; **adjust** phase boundaries if IR slipped.
+- **Quarterly:** Re-read **GRAPH_SIGNAL_VISION**, **[OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md)**, and this roadmap; **check off** exit criteria; **adjust** phase boundaries if IR slipped.
 - **Per PR:** Update **LOOKDEV_WORKFLOW** backlog checkboxes when a deliverable lands.
 
 ---

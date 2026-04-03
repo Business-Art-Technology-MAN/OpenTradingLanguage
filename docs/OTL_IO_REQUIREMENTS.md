@@ -64,7 +64,7 @@ Do not assume a single row index in the signals file is sufficient for cross-ins
 | `TickSample` / feed CSV layout, row loop, `CsvTickShaderSink` columns | **OTL** (C++), documented in **OTL_IO_CONTRACTS** |
 | Manifest loader, shader search path | **OTL** + **otl_bridge** |
 | Named bindings, analytics column choice, post-run CSV interpretation | **MarketLab host** (and docs: **OTL_INTEGRATION**, **BACKTESTER_E2E**) |
-| Parquet/FIX/long-term feed adapters | **Host / Python** first; native OTL sources optional later (**OTL_IMPLEMENTATION_STATUS**) |
+| Parquet/FIX/long-term feed adapters | **Deferred** until **CSV-first** feed + signals paths are robust ([ROADMAP](../marketlab/docs/ROADMAP_LOOKDEV_PIPELINE.md) Phase 2); then **Host / Python** first — see **OTL_IMPLEMENTATION_STATUS** |
 
 ---
 

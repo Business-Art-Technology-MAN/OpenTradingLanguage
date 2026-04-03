@@ -1,5 +1,7 @@
 # Market data feeds (CSV + yfinance)
 
+**Roadmap scope:** Phase 2 focuses on **CSV file flows** into OTL `data_sources` (yfinance + OHLCV normalization). **Parquet / FIX** and other formats are **deferred** until that baseline is solid — see **[ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md)** Phase 2.
+
 OTL_Core ingests **backtest CSV** via `otl::InMemoryMarketSeriesSource::load_from_backtest_csv` — see **[OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md)** in the parent repo for `TickSample` fields.
 
 The **`marketlab.feeds`** package produces the **3-column** shape the loader accepts **without a header**:
@@ -109,4 +111,5 @@ If Python or imports fail, error messages include the same install hint as **`fe
 ## See also
 
 - Root script (legacy pointer): `scripts/yfinance_to_otl_csv.py` — prefer **`marketlab-feeds`** or **`python -m marketlab.feeds`**.
-- [ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md) — Phase 2 data plane.
+- [ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md) — Phase 2 data plane (**CSV-first**; Parquet/FIX deferred).
+- [OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md) — I/O robustness and execution vs analysis semantics.
