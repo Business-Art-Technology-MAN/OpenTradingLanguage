@@ -8,6 +8,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 |------|-----------|
 | **Vision / workflow** | [GRAPH_SIGNAL_VISION.md](./GRAPH_SIGNAL_VISION.md), [LOOKDEV_WORKFLOW.md](./LOOKDEV_WORKFLOW.md), [MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md) |
 | **I/O contracts & requirements (parent repo)** | [OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md) — *robustness, named vs positional, execution vs analysis*; [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md); [OTL_IMPLEMENTATION_STATUS.md](../../docs/OTL_IMPLEMENTATION_STATUS.md) |
+| **OSL reference (language model)** | [Open Shading Language — *The Big Picture*](https://open-shading-language.readthedocs.io/en/main/bigpicture.html) — **shader groups**, **layers**, **connections** (`ConnectShaders`), and how **complex networks** are built from small shaders; [Chapter 9 — Describing shader groups](https://open-shading-language.readthedocs.io/en/main/shadergroups.html). OTL’s **shader-group execution layer** (below) should track this model. |
 | **MarketLab integration** | [OTL_INTEGRATION.md](./OTL_INTEGRATION.md), [FEEDS.md](./FEEDS.md), [PHASE2_CLOSE_PLAN.md](./PHASE2_CLOSE_PLAN.md), [PHASE2_MINIMAL_INPUT_PLAN.md](./PHASE2_MINIMAL_INPUT_PLAN.md), [PHASE3_ORCHESTRATION.md](./PHASE3_ORCHESTRATION.md), [BACKTESTER_E2E.md](./BACKTESTER_E2E.md), [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md) |
 
 ---
@@ -17,7 +18,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 | Reference | Role in industry | What we take for MarketLab / OTL |
 |-----------|------------------|----------------------------------|
 | **[Universal Scene Description (USD)](https://openusd.org/)** | Non-destructive **composition**, layering, interchange | **Ideas:** stable **layered** documents (base graph + overrides), **asset paths** and **variants** (strategy variants), optional **export** to USD or other interchange **later** — not a requirement to embed USD in v1. |
-| **[Open Shading Language (OSL)](https://github.com/AcademySoftwareFoundation/OpenShadingLanguage)** | Shader authoring, **LLVM** bytecode (`.oso`), portable execution | **Core:** OTL already builds on OSL; **extend** with GA ops, **market** globals, **signal outputs**. Keep **`oslc`** + **`OTL_Core`** as the **signal shader** backend. |
+| **[Open Shading Language (OSL)](https://github.com/AcademySoftwareFoundation/OpenShadingLanguage)** | Shader authoring, **LLVM** bytecode (`.oso`), portable execution | **Core:** OTL already builds on OSL; **extend** with GA ops, **market** globals, **signal outputs**. Keep **`oslc`** + **`OTL_Core`** as the **signal shader** backend. **Composition model:** see OSL [*The Big Picture*](https://open-shading-language.readthedocs.io/en/main/bigpicture.html) — **shader groups** = ordered **layers**; **connections** between layer outputs and inputs form a **DAG**. OTL today instantiates **one** surface layer per segment; **Phase 3.5** closes the gap with a dedicated **execution layer** (below). |
 | **[Blender](https://www.blender.org/) node editor** | **Sockets**, **noodles**, **add/search**, selection, groups | **UX target:** [Nodes manual](https://docs.blender.org/manual/en/latest/interface/controls/nodes/index.html) — interaction depth for **canvas** editing (not just forms). |
 | **Gaffer** (already in [UI_GAFFER_PARITY.md](./UI_GAFFER_PARITY.md)) | **Layout**, spreadsheet, **execution** graphs | **Chrome and density** for panels; **execution** mindset for **dirty / graph hash** runs. |
 | **OpenColorIO / Imath / OpenImageIO** (ASWF ecosystem) | Color, math, I/O | **Patterns:** typed **data**, **transform** pipelines; OTL already uses OIIO paths in places — extend **typed** series I/O where useful. |
@@ -61,7 +62,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 | Deliverable | Notes |
 |-------------|--------|
 | **Node type registry** | **Done (v1):** `NODE_TYPES` with **`backend`** and **`required_params`**. **Future:** typed **input/output port names** (roadmap table). |
-| **Graph JSON schema** (v1) | **Done:** `GraphDocument` + optional **`edges`**; layers/groups deferred. |
+| **Graph JSON schema** (v1) | **Done:** `GraphDocument` + optional **`edges`**; **OSL-style layer stacks + `ConnectShaders` parity** → **Phase 3.5**. |
 | **Compiler: Graph IR → ExecutionManifest** | **Done** — OTL_Core unchanged; manifest is projection (`marketlab/graph/compiler.py`). |
 | **Python API** | **Done:** `marketlab.graph` load/save/compile/migrate via **`graph_document_from_dict`** / **`to_dict`**. |
 
@@ -129,6 +130,26 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 ---
 
+### Phase 3.5 — Shader group execution layer (OSL-aligned OTL “render” pass)
+
+**Goal:** Bring OTL’s runner in line with OSL’s **composition model**: a **shader group** is an **ordered sequence of layers**; **outputs of earlier layers connect to inputs of later layers**, building a **shader network / DAG** ([OSL *The Big Picture*, §2.3](https://open-shading-language.readthedocs.io/en/main/bigpicture.html#shader-groups-layers-and-connections)). See also [Chapter 9 — Describing shader groups](https://open-shading-language.readthedocs.io/en/main/shadergroups.html).
+
+**Why:** Today **`OTL_Core`** builds a **single** `Shader()` into one `ShaderGroup` per segment and walks **one** feed’s CSV ([`otl_run.cpp`](../../src/otl_core/otl_run.cpp)); segment planning also selects **one** strategy shader per feed block. That is **not** yet full **layer stacking** as OSL documents it. This phase adds a **render-style execution layer** (name TBD: extend **`OTL_Core`**, or a sibling binary **`OTL_ShaderGroup`** / **`OTL_MarketRender`**) so **market** graphs can use **multiple OSL layers per segment** with **explicit connections**, analogous to a minimal renderer’s `ShaderGroupBegin` / `Shader` × N / `ConnectShaders` / `ShaderGroupEnd`.
+
+| Deliverable | Notes |
+|-------------|--------|
+| **Multi-layer `ShaderGroup`** | Multiple **surface** (or OTL) **layers** per feed segment; **deterministic evaluation order**; **ConnectShaders**-style wiring in manifest or serialized group text. |
+| **Manifest / IR** | Extend **Graph IR** / **ExecutionManifest** (or sidecar) with **layer list + connections**; bump **I/O** docs ([OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md)) when columns or semantics change. |
+| **Signals / sinks** | **Non-closure** outputs per layer (CSV sink) — align with OSL’s distinction between **closure** materials and **concrete** outputs ([§2.7](https://open-shading-language.readthedocs.io/en/main/bigpicture.html#surface-and-volume-shaders-compute-closures)); OTL backtests remain **signal**-oriented. |
+| **Compatibility** | **Legacy** single-layer manifests **unchanged** (default path). |
+| **Cross-asset portfolio** | **Optional follow-on:** **aligned** timestamp dispatch so a **portfolio** stage can consume **same-bar** outputs from multiple assets — see **Phase 5**; may remain **host** until alignment is solid. |
+
+**Code touchpoints (planned):** `src/otl_core/otl_run.cpp`, `ShadingSystem` group API, `marketlab/graph/`, [OTL_IMPLEMENTATION_STATUS.md](../../docs/OTL_IMPLEMENTATION_STATUS.md).
+
+**Exit:** Fixture manifest with **≥2 connected OSL layers** on **one** feed runs end-to-end; docs cite OSL **Big Picture** + **shader groups** chapter; **unit tests** on group wiring.
+
+---
+
 ### Phase 4 — Interactive node editor (Blender-like UX)
 
 **Goal:** Replace **form-only** editing for **wiring** with a **canvas** ([Blender node UX](https://docs.blender.org/manual/en/latest/interface/controls/nodes/index.html): add, search, connect, select, pan/zoom).
@@ -190,7 +211,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 | Stream | Owner skill | Phases |
 |--------|-------------|--------|
-| **OTL / C++** | Core | 0, 1 (manifest mapping), 3 (host hooks as needed) |
+| **OTL / C++** | Core | 0, 1 (manifest mapping), 3 (host hooks as needed), **3.5 (shader group execution layer)** |
 | **Python graph + runners** | MarketLab package | 1, 2, 3, 5 |
 | **Tauri UI** | Front end | 0, 4, 6 |
 | **Docs** | Everyone | Every phase |
@@ -209,9 +230,10 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 1. **IR + registry + manifest compiler** (Phase 1)  
 2. **Data readers + types** (Phase 2)  
 3. **Transforms + orchestrator** (Phase 3)  
-4. **Canvas editor** (Phase 4)  
-5. **Risk/portfolio nodes** (Phase 5)  
-6. **Viz/analytics nodes** (Phase 6)  
-7. **USD / advanced** (Phase 7) as needed  
+4. **Shader group execution layer** (Phase 3.5) — OSL-aligned **layers + connections** in OTL  
+5. **Canvas editor** (Phase 4)  
+6. **Risk/portfolio nodes** (Phase 5)  
+7. **Viz/analytics nodes** (Phase 6)  
+8. **USD / advanced** (Phase 7) as needed  
 
 This order **de-risks** the expensive **UI** work by locking **data and execution** meaning first — the same discipline as shipping **USD schemas** before **full Hydra** viewers, or **OSL** shaders before **full pipeline** integration.
