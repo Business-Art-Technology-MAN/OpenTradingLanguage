@@ -27,8 +27,9 @@ NODE_TYPES: dict[str, NodeTypeDef] = {
     "shader": NodeTypeDef(
         id="shader",
         backend="otl",
-        description="OSL shader node; maps to manifest nodes[] with osl_file.",
-        required_params=frozenset({"family", "node_type", "scope", "osl_file"}),
+        description="Manifest nodes[] row; maps to family/node_type/scope and optional osl_file + extra params. "
+        "OTL surface shaders need osl_file at runtime; host rows (e.g. family=host) may omit it.",
+        required_params=frozenset({"family", "node_type", "scope"}),
     ),
 }
 

@@ -45,6 +45,35 @@ def test_compile_and_roundtrip_graph():
     assert back == doc
 
 
+def test_graph_document_equality_roundtrip_feed_shader_only():
+    """Phase 1 contract: OTL feed + shader graph nodes round-trip to an identical GraphDocument."""
+    doc = GraphDocument(
+        graph_version="1",
+        strategy_name="pure",
+        version="3",
+        execution_order=["feed_a", "sh_a"],
+        nodes=[
+            GraphNode("feed_a", "feed", {"csv_path": "in.csv"}),
+            GraphNode(
+                "sh_a",
+                "shader",
+                {
+                    "family": "shader",
+                    "node_type": "surface",
+                    "scope": "global",
+                    "osl_file": "s.osl",
+                    "gain": "1.5",
+                },
+            ),
+        ],
+        edges=[],
+    )
+    m = compile_graph_to_manifest(doc)
+    back = manifest_to_graph(m)
+    assert back == doc
+    assert compile_graph_to_manifest(back) == m
+
+
 def test_graph_json_parse_and_dict_roundtrip():
     raw = {
         "graph_version": "1",

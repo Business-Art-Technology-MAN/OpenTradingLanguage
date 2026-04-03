@@ -1,47 +1,21 @@
 {
-  "strategy_name": "moving_average_Test",
+  "strategy_name": "minimal_fixture",
   "version": "1",
-  "execution_order": [
-    "feed_3",
-    "sh",
-    "pf",
-    "sh_2",
-    "feed"
-  ],
+  "execution_order": ["corn_data_feeder", "sh"],
   "nodes": [
     {
       "id": "sh",
       "family": "shader",
       "node_type": "surface",
       "scope": "global",
-      "osl_file": "/home/jmitchell/OpenTradingLanguage/marketlab/standard_signals/otls_ma_cross.osl"
-    },
-    {
-      "id": "pf",
-      "family": "host",
-      "node_type": "portfolio",
-      "scope": "global",
-      "params": {
-        "mode": "concat",
-        "upstream_ids": "",
-        "artifact_path": "",
-        "source_key": "otl"
-      }
-    },
-    {
-      "id": "sh_2",
-      "family": "shader",
-      "node_type": "surface",
-      "scope": "global",
-      "osl_file": "/home/jmitchell/MarketLab_Project/shaders_library/market_rotor.osl"
+      "osl_file": "minimal_shader.osl"
     }
   ],
   "graph_edges": [],
   "socket_checks": [],
   "getattribute_bindings": [],
   "data_sources": {
-    "feed_3": "/home/jmitchell/SPY_otl.csv",
-    "feed": "/home/jmitchell/MarketLab_Project/data/GLD_vec3.csv"
+    "corn_data_feeder": "minimal_feed.csv"
   },
   "probe_targets": []
 }

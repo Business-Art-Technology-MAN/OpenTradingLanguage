@@ -50,18 +50,22 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 **Goal:** A **first-class graph document** (not only `ExecutionManifest`) that can **round-trip** to/from the current manifest **and** grow.
 
-**Started:** `marketlab.graph` — Graph IR v1 (`GraphDocument`), registry (`feed`, `shader`), **`compile_graph_to_manifest`** / **`manifest_to_graph`**, **`graph_document_from_dict`**, tests; see **OTL_INTEGRATION.md** (Graph IR v1). Typed ports and UI graph editor remain future work.
+**Status:** **Exit criteria met** — `marketlab.graph` Graph IR v1, registry (`feed`, `shader`), **`compile_graph_to_manifest`** / **`manifest_to_graph`**, **`graph_document_from_dict`**, tests in **`tests/test_graph_ir.py`**, mapping and round-trip scope in **[OTL_INTEGRATION.md](./OTL_INTEGRATION.md)** § Graph IR v1.
 
 | Deliverable | Notes |
 |-------------|--------|
-| **Node type registry** | IDs, display names, **input/output port names + types** (e.g. `TickSeries`, `ScalarSeries`, `Table`), **backend** hint. |
-| **Graph JSON schema** (v1) | Nodes + edges; optional **layers** or **groups** (USD-inspired **composition** can wait). |
-| **Compiler: Graph IR → ExecutionManifest** | So OTL_Core **unchanged** while UI edits **graph**; manifest is **projection** for signal path. |
-| **Python API** | `marketlab.graph` (or similar): load/save, validate, migrate. |
+| **Node type registry** | **Done (v1):** `NODE_TYPES` with **`backend`** and **`required_params`**. **Future:** typed **input/output port names** (roadmap table). |
+| **Graph JSON schema** (v1) | **Done:** `GraphDocument` + optional **`edges`**; layers/groups deferred. |
+| **Compiler: Graph IR → ExecutionManifest** | **Done** — OTL_Core unchanged; manifest is projection (`marketlab/graph/compiler.py`). |
+| **Python API** | **Done:** `marketlab.graph` load/save/compile/migrate via **`graph_document_from_dict`** / **`to_dict`**. |
 
-**Code touchpoints:** `marketlab/src/marketlab/`, tests, docs.
+**Code touchpoints:** `marketlab/src/marketlab/graph/`, `marketlab/tests/test_graph_ir.py`, **OTL_INTEGRATION.md** (Graph IR v1).
 
-**Exit:** Unit tests **round-trip** minimal graph ↔ manifest; **document** mapping rules in **OTL_INTEGRATION**.
+**Exit (checklist):**
+
+- [x] Unit tests **round-trip** minimal graph ↔ manifest (`test_graph_ir.py`, `testdata/minimal_manifest.json`, `minimal.graph.json`).
+- [x] **Document** mapping rules and round-trip guarantees in **OTL_INTEGRATION.md** § Graph IR v1.
+- [ ] **Typed ports** on the registry — intentionally **deferred** (see Phase 4 / registry evolution in this roadmap).
 
 ---
 

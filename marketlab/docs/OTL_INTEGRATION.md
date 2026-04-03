@@ -54,11 +54,35 @@ Additional keys may exist in JSON; the C++ loader ignores unknown fields where n
 
 Editable **graph documents** (separate from raw manifest JSON) live in `marketlab.graph`: **`GraphDocument`** with `graph_version: "1"`, **`execution_order`**, **`nodes`** (`type` + `params`), optional **`edges`**, and the same **`getattribute_bindings` / `probe_targets`** passthrough as the manifest.
 
-- **`marketlab.graph.NODE_TYPES`** — minimal registry (`feed`, `shader`) with required params.
-- **`compile_graph_to_manifest(doc)`** → **`ExecutionManifest`** for OTL_Core.
-- **`manifest_to_graph(manifest)`** — inverse for feeds + shaders when every `data_sources` key and shader **`nodes[].id`** appears in **`execution_order`** (required for a lossless round-trip).
+- **`marketlab.graph.NODE_TYPES`** — registry entries for **`feed`** (`csv_path` required) and **`shader`** (`family`, `node_type`, `scope` required; **`osl_file`** optional so host manifest rows validate). **`backend`** on each entry is documentary (`otl` today); **typed input/output port names** (e.g. `TickSeries`) are a **Phase 1+ / roadmap** item, not yet in the Python registry.
+- **`compile_graph_to_manifest(doc)`** → **`ExecutionManifest`** for OTL_Core (`marketlab/graph/compiler.py`).
+- **`manifest_to_graph(manifest)`** — inverse lift from an **ExecutionManifest** (`marketlab/graph/compiler.py`).
 
-**MarketLab UI:** The manifest path field can load **`graph_version`** JSON (Graph IR v1); it compiles in-memory to OTL execution manifest. **Export graph…** writes Graph IR from the loaded strategy (same ordering constraints as `manifest_to_graph`).
+**MarketLab UI:** The manifest path field can load **`graph_version`** JSON (Graph IR v1); it compiles in-memory to OTL execution manifest. **Export graph…** writes Graph IR from the loaded strategy (ordering constraints align with `manifest_to_graph` for the subset the UI serializes). The **TypeScript** graph layer (`marketlab/ui/src/graphIr.ts`) may use **more node kinds** in the editor (e.g. portfolio, output sink, analytics) than the **Python** registry; the UI still persists a valid **ExecutionManifest** for OTL and documents host-only behavior separately — see **[BACKTESTER_E2E.md](./BACKTESTER_E2E.md)**.
+
+#### Mapping rules (Graph IR → ExecutionManifest)
+
+| `GraphNode.type` | `compile_graph_to_manifest` behavior |
+|------------------|--------------------------------------|
+| **`feed`** | For id `N`, sets **`data_sources[N]`** = `params["csv_path"]`. `N` must appear in **`execution_order`**. |
+| **`shader`** | Emits one **`ManifestNode`** with `id`, `family`, `node_type`, `scope`, optional `osl_file`, and **`params`** = all keys other than the reserved shader keys (`family`, `node_type`, `scope`, `osl_file`). |
+
+Inverse direction **`manifest_to_graph`**: walks **`execution_order`** in order. Each id must be either a key of **`data_sources`** (becomes a **`feed`** node) or the id of a row in **`nodes[]`** (becomes a **`shader`** graph node, including rows whose **`family`** is **`host`** — the graph type name **`shader`** here means “manifest `nodes[]` row”, not strictly “OSL surface shader”). **Feeds** are not listed in **`nodes[]`**; they appear only under **`data_sources`**.
+
+#### Round-trip guarantees
+
+- **Registry validation:** `compile_graph_to_manifest` calls **`validate_node_params`** for each node; unknown **`type`** or missing required params → **`ValueError`**.
+- **Manifest ↔ graph (Python):** **`manifest_to_graph(m)` → `compile_graph_to_manifest(g)`** reproduces **`m`** when:
+  - every id in **`execution_order`** is accounted for as a **feed** or **`nodes[]`** entry, and  
+  - the document is compatible with the two-type lift above.  
+  **Contract tests:** `marketlab/tests/test_graph_ir.py` (including **`testdata/minimal_manifest.json`** / **`minimal.graph.json`**).
+- **Pure feed + OTL shader graph:** A **`GraphDocument`** that uses only **`feed`** and **`shader`** nodes with OTL shader params (`family` / `node_type` / `scope` / `osl_file`) round-trips to a graph **equal** to the original document (`test_graph_document_equality_roundtrip_feed_shader_only`).
+
+Edges in Graph IR v1 are **optional**; the compiler does not require them to build the OTL manifest.
+
+#### Phase 1 exit (documentation + tests)
+
+Phase 1 **exit criteria** in **[ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md)** are satisfied by: mapping rules and round-trip scope **in this section**, **`NODE_TYPES`** + compiler in **`marketlab/graph/`**, and tests in **`test_graph_ir.py`**.
 
 ---
 
