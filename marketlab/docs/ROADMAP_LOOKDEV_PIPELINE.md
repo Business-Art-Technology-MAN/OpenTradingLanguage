@@ -33,7 +33,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 
 ## 3. Phases (systematic order)
 
-### Phase 0 — Baseline (mostly done)
+### Phase 0 — Baseline (exit criteria met)
 
 **Goal:** Reproducible OTL path from manifest → signals CSV.
 
@@ -42,7 +42,7 @@ This is a **phased plan** to evolve the codebase toward **[GRAPH_SIGNAL_VISION.m
 | Parent repo | `OTL_Core`, `oslc`, `ManifestLoader`, [OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md) |
 | MarketLab | Tauri shell, manifest path, backtest, **manifest builder** ([MANIFEST_GRAPH_WORKFLOW.md](./MANIFEST_GRAPH_WORKFLOW.md)), shader save + compile |
 
-**Exit:** New developer can run **fixture** + **desktop** backtest per **OTL_INTEGRATION**.
+**Exit:** New developer can run **fixture** + **desktop** backtest per **OTL_INTEGRATION** — satisfied; see **[BACKTESTER_E2E.md](./BACKTESTER_E2E.md)** for the full UI → OTL → log flow.
 
 ---
 
