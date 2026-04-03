@@ -2,6 +2,8 @@
 
 Stable reference for `TickSample`, shader outputs, and the signals CSV written by `otl::CsvTickShaderSink`. Bump **manifest / IO schema** when changing column layouts.
 
+**Requirements and design rationale** (positional vs labeled data, execution vs analysis, robustness): **[OTL_IO_REQUIREMENTS.md](./OTL_IO_REQUIREMENTS.md)**.
+
 ---
 
 ## `otl::TickSample` (feed plane → execution)

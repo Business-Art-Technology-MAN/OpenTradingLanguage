@@ -10,6 +10,8 @@ MarketLab aims for a **DCC lookdev–style node graph**: time-series sources, tr
 
 This document stays focused on **what works today**: paths, env vars, manifest keys, CSV I/O, and the Tauri UI hooks.
 
+For **I/O robustness goals** (named vs positional boundaries, execution vs analysis time semantics, shader output vs analytics), see the parent repo **[OTL_IO_REQUIREMENTS.md](../../docs/OTL_IO_REQUIREMENTS.md)** alongside **[OTL_IO_CONTRACTS.md](../../docs/OTL_IO_CONTRACTS.md)**.
+
 For a **phased implementation plan** (graph IR, data plane, Blender-like node editor, orchestration), see **[ROADMAP_LOOKDEV_PIPELINE.md](./ROADMAP_LOOKDEV_PIPELINE.md)**.
 
 **Getting market data into `data_sources`:** use **[FEEDS.md](./FEEDS.md)** (`yfinance` and CSV normalization → OTL 3-column CSV).

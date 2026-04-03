@@ -1,6 +1,6 @@
 # OTL layered I/O — implementation status
 
-This tracks [OTL_LAYERED_IO_ARCHITECTURE_PROMPT.md](./OTL_LAYERED_IO_ARCHITECTURE_PROMPT.md).
+This tracks [OTL_LAYERED_IO_ARCHITECTURE_PROMPT.md](./OTL_LAYERED_IO_ARCHITECTURE_PROMPT.md). **I/O requirements and design discussion:** [OTL_IO_REQUIREMENTS.md](./OTL_IO_REQUIREMENTS.md).
 
 | Item | Status |
 |------|--------|

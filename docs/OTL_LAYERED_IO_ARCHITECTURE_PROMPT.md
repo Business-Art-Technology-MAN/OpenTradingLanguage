@@ -2,6 +2,8 @@
 
 Use this document as the **single specification** for designing and implementing market data ingress, strategy execution, and persistence around the existing OTL / OSL stack. **Do not** move exchange connectors or databases into OSL `RendererServices`; keep those in **host-side** layers.
 
+**Product-level I/O requirements** (positional vs labeled data, execution vs analysis): **[OTL_IO_REQUIREMENTS.md](./OTL_IO_REQUIREMENTS.md)**.
+
 ---
 
 ## 1. Context
