@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// OTL market closures — declarations live in stdosl.h (this fork).
+//
+// Shaders only need `#include "stdosl.h"` before using market_signal / market_portfolio.
+// This header exists for discoverability and includes stdosl once.
+
+#ifndef OTL_MARKET_CLOSURES_OSLH
+#define OTL_MARKET_CLOSURES_OSLH
+
+#include "stdosl.h"
+
+#endif

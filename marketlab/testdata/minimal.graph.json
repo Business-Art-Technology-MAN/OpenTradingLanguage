@@ -2,13 +2,13 @@
   "graph_version": "1",
   "strategy_name": "minimal_fixture",
   "version": "1",
-  "execution_order": ["corn_data_feeder", "sh"],
+  "execution_order": ["corn_data_feeder", "sh", "viz"],
   "nodes": [
     {
       "id": "corn_data_feeder",
       "type": "feed",
       "params": {
-        "csv_path": "minimal_feed.csv"
+        "csv_path": "comprehensive_feed.csv"
       }
     },
     {
@@ -18,7 +18,17 @@
         "family": "shader",
         "node_type": "surface",
         "scope": "global",
-        "osl_file": "minimal_shader.osl"
+        "osl_file": "comprehensive_fixture.osl"
+      }
+    },
+    {
+      "id": "viz",
+      "type": "analytics",
+      "params": {
+        "source_node": "",
+        "return_column": "out_0",
+        "periods_per_year": "252",
+        "risk_free_annual": "0"
       }
     }
   ],

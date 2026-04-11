@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Demo: compose market_signal + market_portfolio into Ci; mirror weights to vector out for CSV.
+//
+//   oslc -I../src/shaders otl_market_closure_demo.osl -o otl_market_closure_demo.oso
+
+#include "stdosl.h"
+
+surface otl_market_closure_demo(output vector out = vector(0, 0, 0))
+{
+    vector w = vector(0.25, 0.25, 0.5);
+    float rb = 0.1;
+    Ci = market_signal(vector(0, 1, 0), 0.8) * 0.5
+         + market_portfolio(w, rb) * 0.5;
+    out = w;
+}

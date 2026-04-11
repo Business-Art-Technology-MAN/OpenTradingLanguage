@@ -566,12 +566,13 @@ rs_get_attribute(OSL::OpaqueExecContextPtr oec, OSL::ustringhash_pod object_,
 
 #ifndef __CUDA_ARCH__
     if (object.empty()) {
-        // TODO: implement a true free function version of rs_get_userdata
-        // that only uses data from RenderState.  Because that isn't done
-        // yet, for host only compilation we break encapsulation and cast
-        // to gain access to the virtual RendererServices.
+        // Delegate to the full RendererServices virtual path so indexed lookups work
+        // (e.g. getattribute("otl:offset", k, vector) with k < 0). get_userdata() alone
+        // does not receive the array index; OTLMarketRenderer::get_array_attribute handles
+        // both streams (index == -1) and otl:offset (any index).
         auto sg = reinterpret_cast<OSL::ShaderGlobals*>(oec);
-        return sg->renderer->get_userdata(derivatives, name, type, sg, result);
+        return sg->renderer->get_array_attribute(sg, derivatives, object, type, name,
+                                                 index, result);
     }
 #endif
 

@@ -471,6 +471,15 @@ closure color debug(string tag) BUILTIN;
 closure color holdout() BUILTIN;
 closure color subsurface(float eta, float g, color mfp, color albedo) BUILTIN;
 
+// OTL — market “signal-flow renderer” (registered in OTL_Core; see docs/OTL_MARKET_CLOSURES.md).
+closure color market_signal(vector direction, float conviction) BUILTIN;
+closure color market_portfolio(vector weights, float risk_budget) BUILTIN;
+
+// Hierarchical risk parity (HRP) — symbolic closure tree for host introspection.
+closure color signal(float weight, vector direction) BUILTIN;
+closure color hrp_node(closure color left, closure color right, float parity_ratio) BUILTIN;
+closure color portfolio_intent(closure color final_tree) BUILTIN;
+
 #ifndef NO_MATERIALX_CLOSURES
 
 // -------------------------------------------------------------//

@@ -68,6 +68,23 @@ bool ManifestLoader::parseJson(std::string_view json_text)
                 g.source_socket    = b.value("source_socket", "");
                 g.kind             = b.value("kind", "");
                 g.stream_id        = b.value("stream_id", "");
+                if (b.contains("fallback_vector") && b["fallback_vector"].is_array()) {
+                    const auto& a = b["fallback_vector"];
+                    if (a.size() >= 3) {
+                        g.has_fallback_vector   = true;
+                        g.fallback_vector[0]    = a[0].get<float>();
+                        g.fallback_vector[1]    = a[1].get<float>();
+                        g.fallback_vector[2]    = a[2].get<float>();
+                    }
+                }
+                if (b.contains("fallback_multivector") && b["fallback_multivector"].is_array()) {
+                    const auto& a = b["fallback_multivector"];
+                    if (a.size() >= 8) {
+                        g.has_fallback_multivector = true;
+                        for (size_t i = 0; i < 8; ++i)
+                            g.fallback_multivector[i] = a[i].get<float>();
+                    }
+                }
                 view_.getattribute_bindings.push_back(std::move(g));
             }
         }
@@ -92,6 +109,24 @@ bool ManifestLoader::parseJson(std::string_view json_text)
                 else
                     p.log = true;
                 view_.probe_targets.push_back(std::move(p));
+            }
+        }
+
+        if (j.contains("shader_layer_connections")
+            && j["shader_layer_connections"].is_array()) {
+            for (const auto& c : j["shader_layer_connections"]) {
+                ShaderLayerConnection sc;
+                sc.from_layer_id = c.value("from", "");
+                if (sc.from_layer_id.empty() && c.contains("from_layer")
+                    && c["from_layer"].is_string())
+                    sc.from_layer_id = c["from_layer"].get<std::string>();
+                sc.to_layer_id = c.value("to", "");
+                if (sc.to_layer_id.empty() && c.contains("to_layer")
+                    && c["to_layer"].is_string())
+                    sc.to_layer_id = c["to_layer"].get<std::string>();
+                sc.from_socket = c.value("from_socket", "");
+                sc.to_socket   = c.value("to_socket", "");
+                view_.shader_layer_connections.push_back(std::move(sc));
             }
         }
 

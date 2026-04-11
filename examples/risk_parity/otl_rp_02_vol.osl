@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Risk parity stack — layer 1: per-component volatility proxy from feed features.
+// Uses absolute level as a simple scale risk measure (MVP; replace with EWMA/cov in prod).
+//
+//   oslc -I../../src/shaders otl_rp_02_vol.osl -o otl_rp_02_vol.oso
+
+#include "stdosl.h"
+
+surface otl_rp_02_vol(vector cin = vector(0, 0, 0), output vector out = vector(0, 0, 0))
+{
+    float eps = 1e-6;
+    float v0  = max(abs(cin[0]), eps);
+    float v1  = max(abs(cin[1]), eps);
+    float v2  = max(abs(cin[2]), eps);
+    out       = vector(v0, v1, v2);
+}

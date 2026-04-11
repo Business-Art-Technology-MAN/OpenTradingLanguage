@@ -39,6 +39,8 @@ struct ShaderTickOutput {
     const char* feed_id = nullptr;
     const char* layer_id            = nullptr;
     const char* output_param_name   = nullptr;
+    /// Optional manifest `nodes[].params.closure_type` (e.g. alpha_signal, hedge_signal) for post-pass analytics.
+    const char* closure_type        = nullptr;
     int num_float_components        = 0;
     const float* values             = nullptr;
     float feed_unix_ts       = 0.f;
@@ -103,7 +105,13 @@ struct MarketShadingInitOptions {
     /// `segment_shader_node` for init (last layer is still exposed via `segment_shader_node` for sinks).
     const ManifestNode* const* segment_shader_layers = nullptr;
     size_t segment_shader_layer_count                = 0;
+    /// Index into manifest ``shader_layer_connections`` for positional (no from/to) mode on multi-segment runs.
+    size_t segment_shader_connection_offset = 0;
     size_t segment_index = 0;
+
+    /// After builtin + OTL market closures are registered, cast `shadingsys_opaque` to
+    /// `OSL::ShadingSystem*` and call `register_closure` for host-specific kernels.
+    void (*register_extra_closures)(void* shadingsys_opaque) = nullptr;
 };
 
 }  // namespace otl

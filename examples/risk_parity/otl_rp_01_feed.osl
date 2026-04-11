@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Risk parity stack — layer 0: feed → three synthetic “asset” features (no cin).
+// Maps host tick scalars into a vector triple used as return proxies downstream.
+//
+//   oslc -I../../src/shaders otl_rp_01_feed.osl -o otl_rp_01_feed.oso
+
+#include "stdosl.h"
+
+surface otl_rp_01_feed(output vector out = vector(0, 0, 0))
+{
+    float p = 0, vol = 0, ma = 0;
+    getattribute("otl_price_tick", p);
+    getattribute("otl_volume", vol);
+    getattribute("otl_price_ma10", ma);
+
+    float f0 = log(1.0 + max(p, 0.0));
+    float f1 = log(1.0 + max(vol, 0.0));
+    float f2 = (ma > 1e-6) ? (p / ma - 1.0) : 0.0;
+    out      = vector(f0, f1, f2);
+}

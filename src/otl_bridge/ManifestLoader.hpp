@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -20,6 +21,12 @@ struct GetAttributeBinding {
     std::string source_socket;
     std::string kind;       // e.g. "vector3", "multivector", "bundle", "scalar"
     std::string stream_id;  // "{upstream_node_id}__{source_socket}"
+    /// When live feed data are missing/invalid, getattribute uses this vector3 (geometric prior).
+    bool has_fallback_vector = false;
+    std::array<float, 3> fallback_vector {};
+    /// Prior for multivector streams (8 floats; Dual8 layout).
+    bool has_fallback_multivector = false;
+    std::array<float, 8> fallback_multivector {};
 };
 
 struct ProbeTarget {
@@ -28,6 +35,16 @@ struct ProbeTarget {
     std::string source_socket;
     std::string sink_socket;
     bool log{true};
+};
+
+/// Optional wiring between consecutive OSL layers in a feed segment (`ConnectShaders`).
+/// When empty, OTL_Core defaults to ``out`` → ``cin``. If non-empty, size must equal
+/// ``layer_count - 1`` for that segment (positional: entry ``i`` connects layer ``i`` to ``i+1``).
+struct ShaderLayerConnection {
+    std::string from_layer_id;  ///< optional; if set, must match the upstream layer id
+    std::string to_layer_id;    ///< optional; if set, must match the downstream layer id
+    std::string from_socket;
+    std::string to_socket;
 };
 
 /// Per-node metadata from `ExecutionManifest.nodes` (Python `ManifestNode`).
@@ -51,6 +68,8 @@ struct ExecutionManifestView {
     std::unordered_map<std::string, std::string> data_sources;
     /// Edges into visualizer_probe / data_probe nodes — host logs upstream values
     std::vector<ProbeTarget> probe_targets;
+    /// Per-segment layer links (manifest-global; OTL_Core matches by consecutive layer ids).
+    std::vector<ShaderLayerConnection> shader_layer_connections;
 };
 
 /// Build a map: shader node id -> all bindings targeting that shader’s OSL inputs.

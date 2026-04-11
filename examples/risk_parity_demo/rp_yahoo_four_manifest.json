@@ -1,0 +1,80 @@
+{
+  "strategy_name": "rp_yahoo_four_segment",
+  "version": "1",
+  "execution_order": [
+    "feed_tlt",
+    "sh_tlt",
+    "pf",
+    "viz",
+    "feed_uup",
+    "sh_dxy",
+    "feed_spy",
+    "sh_spy",
+    "feed_gsg",
+    "sh_gsg"
+  ],
+  "nodes": [
+    {
+      "id": "sh_tlt",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "otl_rp_asset_feature.osl"
+    },
+    {
+      "id": "pf",
+      "family": "host",
+      "node_type": "portfolio",
+      "scope": "global",
+      "params": {
+        "mode": "concat",
+        "upstream_ids": "sh_spy, sh_tlt, sh_gsg, sh_dxy",
+        "source_key": "otl",
+        "artifact_path": "rp_four_portfolio.csv"
+      }
+    },
+    {
+      "id": "viz",
+      "family": "host",
+      "node_type": "analytics",
+      "scope": "global",
+      "params": {
+        "source_node": "sh_spy",
+        "return_column": "out_0",
+        "periods_per_year": "252",
+        "risk_free_annual": "0"
+      }
+    },
+    {
+      "id": "sh_dxy",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "otl_rp_asset_feature.osl"
+    },
+    {
+      "id": "sh_spy",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "otl_rp_asset_feature.osl"
+    },
+    {
+      "id": "sh_gsg",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "otl_rp_asset_feature.osl"
+    }
+  ],
+  "graph_edges": [],
+  "socket_checks": [],
+  "getattribute_bindings": [],
+  "data_sources": {
+    "feed_tlt": "data/tlt_otl.csv",
+    "feed_uup": "data/uup_otl.csv",
+    "feed_spy": "data/spy_otl.csv",
+    "feed_gsg": "data/gsg_otl.csv"
+  },
+  "probe_targets": []
+}

@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Risk parity stack — layer 3: final weights + symbolic HRP closure tree on Ci.
+// OTL_Core uses the first non-closure output (vector out) for signals CSV; Ci is for host/tools.
+//
+//   oslc -I../../src/shaders otl_rp_04_portfolio.osl -o otl_rp_04_portfolio.oso
+
+#include "stdosl.h"
+
+surface otl_rp_04_portfolio(
+    vector cin = vector(0, 0, 0),
+    output vector out = vector(0, 0, 0))
+{
+    float w0 = cin[0];
+    float w1 = cin[1];
+    float w2 = cin[2];
+
+    closure color s0 = signal(w0, vector(1, 0, 0));
+    closure color s1 = signal(w1, vector(0, 1, 0));
+    closure color s2 = signal(w2, vector(0, 0, 1));
+    closure color ab = hrp_node(s0, s1, 0.5);
+    closure color tree = hrp_node(ab, s2, 0.5);
+    Ci                 = portfolio_intent(tree);
+
+    out = vector(w0, w1, w2);
+}

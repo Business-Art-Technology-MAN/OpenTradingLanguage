@@ -1,21 +1,37 @@
 {
   "strategy_name": "minimal_fixture",
   "version": "1",
-  "execution_order": ["corn_data_feeder", "sh"],
+  "execution_order": [
+    "corn_data_feeder",
+    "sh",
+    "viz"
+  ],
   "nodes": [
     {
       "id": "sh",
       "family": "shader",
       "node_type": "surface",
       "scope": "global",
-      "osl_file": "minimal_shader.osl"
+      "osl_file": "comprehensive_fixture.osl"
+    },
+    {
+      "id": "viz",
+      "family": "host",
+      "node_type": "analytics",
+      "scope": "global",
+      "params": {
+        "source_node": "",
+        "return_column": "out_0",
+        "periods_per_year": "252",
+        "risk_free_annual": "0"
+      }
     }
   ],
   "graph_edges": [],
   "socket_checks": [],
   "getattribute_bindings": [],
   "data_sources": {
-    "corn_data_feeder": "minimal_feed.csv"
+    "corn_data_feeder": "/home/jmitchell/RPTest/data/SPY_otl.csv"
   },
   "probe_targets": []
 }

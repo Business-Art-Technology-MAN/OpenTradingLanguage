@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Fixture shader: per-period simple returns for analytics + signals equity chart.
+//
+// Outputs (vector `out` → CSV out_0, out_1, out_2):
+//   out_0 — simple return (price - prev_price) / |prev_price|; tick 0 → 0. Use as
+//           analytics `return_column` (per-period returns, not prices).
+//   out_1 — otl_price_tick (level)
+//   out_2 — otl_price_ma10 (reference)
+//
+// Compile (repo root):
+//   build/bin/oslc -Isrc/shaders marketlab/testdata/comprehensive_fixture.osl \
+//     -o marketlab/testdata/comprehensive_fixture.oso
+
+#include "stdosl.h"
+
+surface comprehensive_fixture(output vector out = vector(0, 0, 0))
+{
+    float price = 0.0;
+    float ma10 = 0.0;
+    getattribute("otl_price_tick", price);
+    getattribute("otl_price_ma10", ma10);
+
+    // Previous tick close from OTL history (same vec3 layout as feed when feed_unix_ts == 0: close, vol, oi).
+    vector prev_pack = vector(0, 0, 0);
+    int have_prev = getattribute("otl:offset", -1, prev_pack);
+    float prev_close = prev_pack[0];
+
+    float r = 0.0;
+    if (have_prev != 0 && abs(prev_close) > 1e-6) {
+        r = (price - prev_close) / abs(prev_close);
+    }
+
+    out = vector(r, price, ma10);
+}

@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Risk parity stack — layer 2: inverse-volatility weights (equal risk contribution MVP).
+// Normalizes 1/sigma_i so weights sum to 1.
+//
+//   oslc -I../../src/shaders otl_rp_03_invvol.osl -o otl_rp_03_invvol.oso
+
+#include "stdosl.h"
+
+surface otl_rp_03_invvol(vector cin = vector(0, 0, 0), output vector out = vector(0, 0, 0))
+{
+    float eps = 1e-9;
+    float iv0 = 1.0 / max(cin[0], eps);
+    float iv1 = 1.0 / max(cin[1], eps);
+    float iv2 = 1.0 / max(cin[2], eps);
+    float s   = iv0 + iv1 + iv2;
+    if (s > eps)
+        out = vector(iv0 / s, iv1 / s, iv2 / s);
+    else
+        out = vector(1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0);
+}

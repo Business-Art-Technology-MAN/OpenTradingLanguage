@@ -6,6 +6,7 @@ from .schema import (
     GetAttributeBinding,
     ManifestNode,
     ProbeTarget,
+    ShaderLayerConnection,
     execution_manifest_from_dict,
 )
 
@@ -14,5 +15,6 @@ __all__ = [
     "GetAttributeBinding",
     "ManifestNode",
     "ProbeTarget",
+    "ShaderLayerConnection",
     "execution_manifest_from_dict",
 ]

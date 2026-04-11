@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Per-segment feature vector for one Yahoo OTL feed (same math as otl_rp_01_feed).
+// Use one node per asset; portfolio host merges rows by layer_id.
+//
+// Compile (repo root):
+//   build/bin/oslc -I"$PWD/src/shaders" examples/risk_parity_demo/otl_rp_asset_feature.osl \
+//     -o examples/risk_parity_demo/otl_rp_asset_feature.oso
+
+#include "stdosl.h"
+
+surface otl_rp_asset_feature(output vector out = vector(0, 0, 0))
+{
+    float p = 0, vol = 0, ma = 0;
+    getattribute("otl_price_tick", p);
+    getattribute("otl_volume", vol);
+    getattribute("otl_price_ma10", ma);
+
+    float f0 = log(1.0 + max(p, 0.0));
+    float f1 = log(1.0 + max(vol, 0.0));
+    float f2 = (ma > 1e-6) ? (p / ma - 1.0) : 0.0;
+    out      = vector(f0, f1, f2);
+}

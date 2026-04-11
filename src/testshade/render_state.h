@@ -67,4 +67,7 @@ struct RenderState {
     OSL::Dual8 otl_rotor_mv {};
     float otl_energy   = 0.f;
     float otl_friction = 0.f;
+    /// CSV / backtest row index (0-based). Used for ``getattribute("otl:offset", ...)``;
+    /// distinct from ``ShaderGlobals::shade_index``, which OSL uses for output layout.
+    int otl_tick_index = 0;
 };

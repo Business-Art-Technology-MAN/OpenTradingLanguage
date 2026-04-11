@@ -74,7 +74,7 @@ CsvTickShaderSink::on_tick(const ShaderTickOutput& out)
     std::ostream& o = *file_;
 
     if (!header_written_) {
-        o << "tick_index,segment_index,feed_id,layer_id,output_param_name";
+        o << "tick_index,segment_index,feed_id,layer_id,output_param_name,closure_type";
         o << ",feed_unix_ts,feed_price,feed_volume,feed_open_interest,feed_dt,feed_spread,feed_price_ma10";
         for (int i = 0; i < out.num_float_components; ++i)
             o << ",out_" << i;
@@ -88,6 +88,8 @@ CsvTickShaderSink::on_tick(const ShaderTickOutput& out)
     write_csv_string_field(o, out.layer_id);
     o << ',';
     write_csv_string_field(o, out.output_param_name);
+    o << ',';
+    write_csv_string_field(o, out.closure_type ? out.closure_type : "");
     o << ',' << out.feed_unix_ts << ',' << out.feed_price << ',' << out.feed_volume << ','
       << out.feed_open_interest << ',' << out.feed_dt << ',' << out.feed_spread << ','
       << out.feed_price_ma10;

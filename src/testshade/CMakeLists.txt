@@ -7,7 +7,8 @@ option (OSL_BUILD_OTL_CORE "Build OTL_Core manifest runner (Market Lab CSV→OSL
 # The 'testshade' executable
 set ( testshade_srcs
       testshade.cpp
-      simplerend.cpp )
+      simplerend.cpp
+      ../otl_core/otl_market_closures.cpp )
 
 if (OSL_BUILD_BATCHED)
     list(APPEND testshade_srcs
@@ -163,6 +164,7 @@ if (NOT CODECOV)
             OTL_Core
             ${CMAKE_SOURCE_DIR}/src/otl_core/main.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_core/otl_run.cpp
+            ${CMAKE_SOURCE_DIR}/src/otl_core/otl_market_closures.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_core/otl_market_series.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_core/otl_csv_sink.cpp
             ${CMAKE_SOURCE_DIR}/src/otl_core/otl_alignment.cpp

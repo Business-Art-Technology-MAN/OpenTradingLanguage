@@ -20,6 +20,7 @@
 #include "render_state.h"
 #include "simplerend.h"
 
+
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -33,6 +34,7 @@
 #include <vector>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace OSL;
 
@@ -209,6 +211,19 @@ merge_shader_searchpaths(const std::filesystem::path& manifest_dir,
 
 namespace otl {
 
+static void
+otl_register_render_fallbacks(OTLMarketRenderer& rend, const ExecutionManifestView& view)
+{
+    rend.clear_fallbacks();
+    for (const auto& b : view.getattribute_bindings) {
+        if (b.has_fallback_vector)
+            rend.set_fallback_vector3(b.stream_id, b.fallback_vector[0], b.fallback_vector[1],
+                                      b.fallback_vector[2]);
+        if (b.has_fallback_multivector)
+            rend.set_fallback_multivector(b.stream_id, b.fallback_multivector.data());
+    }
+}
+
 static const ManifestNode*
 find_first_shader_with_osl(const std::vector<ManifestNode>& nodes)
 {
@@ -224,6 +239,64 @@ struct SegmentPlan {
     /// Ordered OSL layers for this feed (`ShaderGroup` + `ConnectShaders` when |layers|>1).
     std::vector<const ManifestNode*> shader_layers;
 };
+
+/// Resolve `ConnectShaders` socket names for layers[li] → layers[li+1].
+/// ``connection_offset`` indexes into ``view.shader_layer_connections`` for positional mode.
+static bool
+resolve_layer_sockets(const ExecutionManifestView& view, size_t connection_offset,
+                      const std::vector<const ManifestNode*>& layers, size_t li,
+                      std::string& out_from_sock, std::string& out_to_sock, std::string& err)
+{
+    out_from_sock = "out";
+    out_to_sock   = "cin";
+    if (view.shader_layer_connections.empty())
+        return true;
+
+    const ManifestNode* a = layers[li];
+    const ManifestNode* b = layers[li + 1];
+
+    bool positional = true;
+    for (const auto& c : view.shader_layer_connections) {
+        if (!c.from_layer_id.empty() || !c.to_layer_id.empty()) {
+            positional = false;
+            break;
+        }
+    }
+
+    if (positional) {
+        const size_t idx = connection_offset + li;
+        if (idx >= view.shader_layer_connections.size()) {
+            err = "shader_layer_connections positional index out of range";
+            return false;
+        }
+        const auto& c = view.shader_layer_connections[idx];
+        if (c.from_socket.empty() || c.to_socket.empty()) {
+            err = "shader_layer_connections[" + std::to_string(idx) + "] missing from_socket or "
+                  "to_socket";
+            return false;
+        }
+        out_from_sock = c.from_socket;
+        out_to_sock   = c.to_socket;
+        return true;
+    }
+
+    for (const auto& c : view.shader_layer_connections) {
+        if (c.from_layer_id == a->id && c.to_layer_id == b->id) {
+            if (c.from_socket.empty() || c.to_socket.empty()) {
+                err = "shader_layer_connections entry for \"" + a->id + "\" -> \"" + b->id
+                      + "\" missing from_socket or to_socket";
+                return false;
+            }
+            out_from_sock = c.from_socket;
+            out_to_sock   = c.to_socket;
+            return true;
+        }
+    }
+
+    err = "shader_layer_connections has no entry for layer \"" + a->id + "\" -> \"" + b->id
+          + "\"";
+    return false;
+}
 
 /// Split execution_order into [feed, shader…] segments (next feed starts a new segment).
 /// If none found, fall back to one segment: legacy corn_data_feeder (or first data_sources)
@@ -292,12 +365,16 @@ compute_manifest_segments(const ExecutionManifestView& view,
 
 struct MarketShadingRun::Impl {
     const ExecutionManifestView* view = nullptr;
+    size_t connection_offset = 0;
+    /// All OSL layers in this segment (ConnectShaders order); includes upstream layers.
+    std::vector<const ManifestNode*> shader_stack;
     const ManifestNode* shader_node = nullptr;
     std::unique_ptr<InMemoryMarketSeriesSource> csv_owned;
     const IMarketSeriesSource* series_source = nullptr;
     ITickShaderSink* output_sink = nullptr;
     size_t segment_index = 0;
     std::string feed_id_for_sink;
+    std::string closure_type_str;
     std::string out_param_name;
     TypeDesc out_type {};
     int out_n_floats = 0;
@@ -371,8 +448,9 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
                        const MarketShadingInitOptions& opts)
 {
     impl_ = std::make_unique<Impl>();
-    impl_->view         = &view;
-    impl_->output_sink  = opts.output_sink;
+    impl_->view               = &view;
+    impl_->output_sink        = opts.output_sink;
+    impl_->connection_offset  = opts.segment_shader_connection_offset;
 
     const bool segment_mode
         = opts.segment_feed_id && opts.segment_feed_id[0]
@@ -422,7 +500,14 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
         impl_.reset();
         return 2;
     }
-    impl_->shader_node = layers.back();
+    impl_->shader_stack = layers;
+    impl_->shader_node  = impl_->shader_stack.back();
+    impl_->closure_type_str.clear();
+    {
+        auto ct = impl_->shader_node->params.find("closure_type");
+        if (ct != impl_->shader_node->params.end())
+            impl_->closure_type_str = ct->second;
+    }
 
     std::filesystem::path manifest_dir = std::filesystem::path(manifest_path).parent_path();
 
@@ -477,7 +562,11 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
     impl_->texturesys = OIIO::TextureSystem::create();
     impl_->shadingsys = new ShadingSystem(&impl_->rend, impl_->texturesys, &errhandler);
     impl_->rend.init_shadingsys(impl_->shadingsys);
+    impl_->rend.clear_stream_tick_history();
     register_closures(impl_->shadingsys);
+    if (opts.register_extra_closures)
+        opts.register_extra_closures(impl_->shadingsys);
+    otl_register_render_fallbacks(impl_->rend, view);
 
     std::string cwd = std::filesystem::current_path().string();
     std::string shader_searchpath = merge_shader_searchpaths(manifest_dir, layers, cwd);
@@ -529,12 +618,17 @@ MarketShadingRun::init(const char* manifest_path, const ExecutionManifestView& v
         for (size_t li = 0; li + 1 < layers.size(); ++li) {
             ustring src_l(layers[li]->id.c_str());
             ustring dst_l(layers[li + 1]->id.c_str());
-            if (!impl_->shadingsys->ConnectShaders(*impl_->group, src_l, "out", dst_l,
-                                                   "cin")) {
-                std::cerr << "OTL_Core: ConnectShaders failed: " << layers[li]->id
-                          << ".out → " << layers[li + 1]->id
-                          << ".cin (stack layers in execution_order; layers 1..N−1 need "
-                             "`vector cin`.)\n";
+            std::string fs, ts, cerr;
+            if (!resolve_layer_sockets(*impl_->view, impl_->connection_offset, layers, li, fs, ts,
+                                       cerr)) {
+                std::cerr << "OTL_Core: " << cerr << '\n';
+                shutdown_impl();
+                return 1;
+            }
+            if (!impl_->shadingsys->ConnectShaders(*impl_->group, src_l, fs, dst_l, ts)) {
+                std::cerr << "OTL_Core: ConnectShaders failed: " << layers[li]->id << "." << fs
+                          << " → " << layers[li + 1]->id << "." << ts
+                          << " (check OSL parameter names and shader_layer_connections)\n";
                 shutdown_impl();
                 return 1;
             }
@@ -637,6 +731,8 @@ MarketShadingRun::execute_tick(size_t tick_index)
     TickSample sample;
     im.series_source->tick_at(tick_index, sample);
 
+    im.rend.clear_streams();
+
     float dt = sample.dt;
     float sp = sample.spread;
 
@@ -679,37 +775,70 @@ MarketShadingRun::execute_tick(size_t tick_index)
     auto bind_stream = [&](const std::string& key) {
         if (!stream_id_shape(key))
             return;
+        if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz))
+            return;
         if (!stream_keys_seen.insert(key).second)
             return;
         im.rend.set_stream_vector3(key, px, py, pz);
     };
 
+    auto shader_id_in_stack = [&](const std::string& id) -> bool {
+        for (const auto* nd : im.shader_stack) {
+            if (nd->id == id)
+                return true;
+        }
+        return false;
+    };
+
     for (const auto& b : im.view->getattribute_bindings) {
-        if (b.shader_node_id != im.shader_node->id)
+        if (!shader_id_in_stack(b.shader_node_id))
             continue;
         if (b.kind != "vector3" && b.kind != "vector")
             continue;
         bind_stream(b.stream_id);
     }
-    for (const auto& kv : im.shader_node->params)
-        bind_stream(kv.second);
+    for (const auto& b : im.view->getattribute_bindings) {
+        if (!shader_id_in_stack(b.shader_node_id))
+            continue;
+        if (b.kind != "multivector")
+            continue;
+        if (!stream_id_shape(b.stream_id))
+            continue;
+        bool live_ok = true;
+        for (int i = 0; i < 8; ++i) {
+            if (!std::isfinite(cur.v[i])) {
+                live_ok = false;
+                break;
+            }
+        }
+        if (live_ok)
+            im.rend.set_stream_multivector(b.stream_id, cur.v);
+    }
+    for (const auto* nd : im.shader_stack) {
+        for (const auto& kv : nd->params)
+            bind_stream(kv.second);
+    }
 
-    im.sg.shade_index = static_cast<int>(tick_index);
-    im.sg.dtime       = dt;
-    im.sg.spread      = sp;
+    im.sg.dtime = dt;
+    im.sg.spread = sp;
+    im.renderState.otl_tick_index = static_cast<int>(tick_index);
 
     const int thread_index = 0;
-    const int sample_index = 0;
+    // Keep shade_index 0: OSL offsets output pointers by shade_index×stride; OTL always
+    // reads obuf at (0,0). CSV row for otl:offset is renderState.otl_tick_index.
+    const int sample_shade_index = 0;
     void* userdata_base_ptr = nullptr;
 
-    if (!im.shadingsys->execute(*im.ctx, *im.group, thread_index, sample_index, im.sg,
-                               userdata_base_ptr, im.output_base_ptr)) {
+    if (!im.shadingsys->execute(*im.ctx, *im.group, thread_index, sample_shade_index,
+                               im.sg, userdata_base_ptr, im.output_base_ptr)) {
         int nlayers = 0;
         im.shadingsys->getattribute(im.group.get(), "num_layers", nlayers);
         std::cerr << "OTL_Core: ShadingSystem::execute failed at tick " << tick_index
                   << " (num_layers=" << nlayers << ")\n";
         return 1;
     }
+
+    im.rend.record_current_tick_stream(px, py, pz);
 
     memcpy(im.prev_mv.v, cur.v, sizeof(im.prev_mv.v));
 
@@ -722,6 +851,8 @@ MarketShadingRun::execute_tick(size_t tick_index)
         out.feed_id                = im.feed_id_for_sink.c_str();
         out.layer_id               = im.shader_node->id.c_str();
         out.output_param_name      = im.out_param_name.c_str();
+        out.closure_type           = im.closure_type_str.empty() ? nullptr
+                                                                 : im.closure_type_str.c_str();
         out.num_float_components   = im.out_n_floats;
         out.values                 = mv;
         out.feed_unix_ts           = sample.unix_ts;
@@ -737,7 +868,7 @@ MarketShadingRun::execute_tick(size_t tick_index)
     for (const auto& pt : im.view->probe_targets) {
         if (!pt.log)
             continue;
-        if (pt.upstream_node_id != im.shader_node->id)
+        if (!shader_id_in_stack(pt.upstream_node_id))
             continue;
         if (pt.source_socket != im.out_param_name)
             continue;
@@ -785,6 +916,30 @@ run_manifest_shading(const char* manifest_path, const ExecutionManifestView& vie
                      "includes segment_index and feed_id.\n";
     }
 
+    size_t total_stack_edges = 0;
+    for (const auto& seg : segments) {
+        if (seg.shader_layers.size() > 1)
+            total_stack_edges += seg.shader_layers.size() - 1;
+    }
+    if (!view.shader_layer_connections.empty()) {
+        bool all_positional = true;
+        for (const auto& c : view.shader_layer_connections) {
+            if (!c.from_layer_id.empty() || !c.to_layer_id.empty()) {
+                all_positional = false;
+                break;
+            }
+        }
+        if (all_positional && view.shader_layer_connections.size() != total_stack_edges) {
+            std::cerr << "OTL_Core: shader_layer_connections (positional, no from/to ids) must "
+                         "have exactly "
+                      << total_stack_edges << " entr"
+                      << (total_stack_edges == 1 ? "y" : "ies") << " for this manifest ("
+                      << view.shader_layer_connections.size() << " given)\n";
+            return 1;
+        }
+    }
+
+    size_t conn_off = 0;
     for (size_t si = 0; si < segments.size(); ++si) {
         const auto& seg = segments[si];
         if (seg.shader_layers.empty()) {
@@ -808,6 +963,7 @@ run_manifest_shading(const char* manifest_path, const ExecutionManifestView& vie
         opt2.segment_shader_layers      = seg.shader_layers.data();
         opt2.segment_shader_layer_count = seg.shader_layers.size();
         opt2.segment_shader_node        = static_cast<const void*>(seg.shader_layers.back());
+        opt2.segment_shader_connection_offset = conn_off;
         opt2.segment_index              = si;
         int rc = run.init(manifest_path, view, opt2);
         if (rc != 0)
@@ -817,6 +973,8 @@ run_manifest_shading(const char* manifest_path, const ExecutionManifestView& vie
             if (rc != 0)
                 return rc;
         }
+        if (seg.shader_layers.size() > 1)
+            conn_off += seg.shader_layers.size() - 1;
     }
     return 0;
 }

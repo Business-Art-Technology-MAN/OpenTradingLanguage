@@ -1,0 +1,41 @@
+{
+  "strategy_name": "otl_offset_smoke",
+  "version": "1",
+  "execution_order": ["feed", "sh"],
+  "nodes": [
+    {
+      "id": "feed",
+      "family": "data",
+      "node_type": "data_provider",
+      "scope": "market",
+      "params": { "data_path": "../otl_corn/sample_backtest.csv" }
+    },
+    {
+      "id": "sh",
+      "family": "otl_shader",
+      "node_type": "otl_shader",
+      "scope": "market",
+      "osl_file": "../otl_offset_smoke.osl"
+    }
+  ],
+  "graph_edges": [
+    {
+      "from_node": "feed",
+      "from_socket": "output",
+      "to_node": "sh",
+      "to_socket": "market_data"
+    }
+  ],
+  "getattribute_bindings": [
+    {
+      "shader_node_id": "sh",
+      "sink_socket": "market_data",
+      "upstream_node_id": "feed",
+      "source_socket": "output",
+      "kind": "vector3",
+      "stream_id": "feed__output"
+    }
+  ],
+  "data_sources": { "feed": "../otl_corn/sample_backtest.csv" },
+  "probe_targets": []
+}

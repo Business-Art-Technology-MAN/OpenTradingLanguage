@@ -25,6 +25,10 @@ class GetAttributeBinding:
     source_socket: str
     kind: str = ""
     stream_id: str = ""
+    #: Optional geometric prior when live feed data are missing/invalid (3 floats).
+    fallback_vector: list[float] | None = None
+    #: Optional 8-float multivector prior (Dual8 layout).
+    fallback_multivector: list[float] | None = None
 
 
 @dataclass
@@ -34,6 +38,32 @@ class ProbeTarget:
     source_socket: str
     sink_socket: str
     log: bool = True
+
+
+@dataclass
+class ShaderLayerConnection:
+    """Optional ConnectShaders wiring between consecutive OSL layers (manifest-global)."""
+
+    from_layer_id: str = ""
+    to_layer_id: str = ""
+    from_socket: str = ""
+    to_socket: str = ""
+
+
+def _getattribute_binding_to_dict(b: GetAttributeBinding) -> dict[str, Any]:
+    d: dict[str, Any] = {
+        "shader_node_id": b.shader_node_id,
+        "sink_socket": b.sink_socket,
+        "upstream_node_id": b.upstream_node_id,
+        "source_socket": b.source_socket,
+        "kind": b.kind,
+        "stream_id": b.stream_id,
+    }
+    if b.fallback_vector is not None:
+        d["fallback_vector"] = list(b.fallback_vector)
+    if b.fallback_multivector is not None:
+        d["fallback_multivector"] = list(b.fallback_multivector)
+    return d
 
 
 @dataclass
@@ -47,6 +77,7 @@ class ExecutionManifest:
     getattribute_bindings: list[GetAttributeBinding] = field(default_factory=list)
     data_sources: dict[str, str] = field(default_factory=dict)
     probe_targets: list[ProbeTarget] = field(default_factory=list)
+    shader_layer_connections: list[ShaderLayerConnection] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize for JSON; omits empty optional collections where harmless."""
@@ -58,10 +89,24 @@ class ExecutionManifest:
             "nodes": [],
             "graph_edges": [],
             "socket_checks": [],
-            "getattribute_bindings": [asdict(b) for b in self.getattribute_bindings],
+            "getattribute_bindings": [
+                _getattribute_binding_to_dict(b) for b in self.getattribute_bindings
+            ],
             "data_sources": dict(self.data_sources),
             "probe_targets": [asdict(p) for p in self.probe_targets],
         }
+        if self.shader_layer_connections:
+            out["shader_layer_connections"] = []
+            for c in self.shader_layer_connections:
+                row: dict[str, Any] = {
+                    "from_socket": c.from_socket,
+                    "to_socket": c.to_socket,
+                }
+                if c.from_layer_id:
+                    row["from"] = c.from_layer_id
+                if c.to_layer_id:
+                    row["to"] = c.to_layer_id
+                out["shader_layer_connections"].append(row)
         for n in self.nodes:
             d: dict[str, Any] = {
                 "id": n.id,
@@ -113,6 +158,20 @@ def execution_manifest_from_dict(d: dict[str, Any]) -> ExecutionManifest:
     for b in d.get("getattribute_bindings", []):
         if not isinstance(b, dict):
             continue
+        fv: list[float] | None = None
+        raw_fv = b.get("fallback_vector")
+        if isinstance(raw_fv, list) and len(raw_fv) >= 3:
+            try:
+                fv = [float(raw_fv[0]), float(raw_fv[1]), float(raw_fv[2])]
+            except (TypeError, ValueError):
+                fv = None
+        fm: list[float] | None = None
+        raw_fm = b.get("fallback_multivector")
+        if isinstance(raw_fm, list) and len(raw_fm) >= 8:
+            try:
+                fm = [float(raw_fm[i]) for i in range(8)]
+            except (TypeError, ValueError):
+                fm = None
         bindings.append(
             GetAttributeBinding(
                 shader_node_id=str(b.get("shader_node_id", "")),
@@ -121,6 +180,8 @@ def execution_manifest_from_dict(d: dict[str, Any]) -> ExecutionManifest:
                 source_socket=str(b.get("source_socket", "")),
                 kind=str(b.get("kind", "")),
                 stream_id=str(b.get("stream_id", "")),
+                fallback_vector=fv,
+                fallback_multivector=fm,
             )
         )
 
@@ -148,6 +209,23 @@ def execution_manifest_from_dict(d: dict[str, Any]) -> ExecutionManifest:
             )
         )
 
+    layer_conns: list[ShaderLayerConnection] = []
+    raw_slc = d.get("shader_layer_connections")
+    if isinstance(raw_slc, list):
+        for c in raw_slc:
+            if not isinstance(c, dict):
+                continue
+            fl = str(c.get("from", "") or c.get("from_layer", "") or "")
+            tl = str(c.get("to", "") or c.get("to_layer", "") or "")
+            layer_conns.append(
+                ShaderLayerConnection(
+                    from_layer_id=fl,
+                    to_layer_id=tl,
+                    from_socket=str(c.get("from_socket", "")),
+                    to_socket=str(c.get("to_socket", "")),
+                )
+            )
+
     return ExecutionManifest(
         strategy_name=str(sn) if sn is not None else "",
         version=str(ver) if ver is not None else "",
@@ -156,4 +234,5 @@ def execution_manifest_from_dict(d: dict[str, Any]) -> ExecutionManifest:
         getattribute_bindings=bindings,
         data_sources=data_sources,
         probe_targets=probes,
+        shader_layer_connections=layer_conns,
     )

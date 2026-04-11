@@ -78,6 +78,20 @@ body {
   max-height: 100%;
 }
 
+.ml-signals-equity-wrap {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ml-border-subtle);
+}
+
+.ml-signals-equity-caption {
+  font-size: 10px;
+  color: var(--ml-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
 .ml-signals-header {
   display: flex;
   align-items: center;

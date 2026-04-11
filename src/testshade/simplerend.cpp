@@ -13,6 +13,8 @@
 
 #include "simplerend.h"
 
+#include <OTL/otl_market_closures.h>
+
 
 // Create ustrings for all strings used by the free function renderer services.
 // Required to allow the reverse mapping of hash->string to work when processing messages
@@ -227,6 +229,8 @@ register_closures(OSL::ShadingSystem* shadingsys)
 
     for (const auto& b : builtins)
         shadingsys->register_closure(b.name, b.id, b.params, nullptr, nullptr);
+
+    otl::otl_register_market_closures(shadingsys);
 }
 
 

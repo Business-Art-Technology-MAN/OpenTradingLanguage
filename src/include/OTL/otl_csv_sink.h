@@ -13,7 +13,7 @@
 namespace otl {
 
 /// Appends one row per tick: tick_index, segment_index, feed_id, layer_id,
-/// output_param_name, feed_*, out_0..out_{n-1}.
+/// output_param_name, closure_type, feed_*, out_0..out_{n-1}.
 /// Safe for subprocess / file handoff to Python. Not thread-safe.
 class CsvTickShaderSink final : public ITickShaderSink {
 public:

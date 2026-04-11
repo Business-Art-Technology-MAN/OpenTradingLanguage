@@ -13,6 +13,7 @@ This tracks [OTL_LAYERED_IO_ARCHITECTURE_PROMPT.md](./OTL_LAYERED_IO_ARCHITECTUR
 | Manifest `data_bindings` / `io_schema_version` in C++ loader | **Not done** — optional future |
 | `IMultiInstrumentSeriesSource` | **Not done** — future |
 | **Multi-layer `ShaderGroup` + layer connections** (`ConnectShaders`-style) in OTL_Core | **MVP done** — `src/otl_core/otl_run.cpp`: multiple `Shader()` layers per feed segment, `ConnectShaders(src,"out",dst,"cin")` between consecutive layers; signals sink uses **last** layer. Fixture: [marketlab/testdata/minimal_stack_manifest.json](../marketlab/testdata/minimal_stack_manifest.json) + `otl_stack_*.osl` (compile with `oslc` from `testdata/` per [run_fixture_test.sh](../marketlab/testdata/run_fixture_test.sh)). **Reference:** OSL [*The Big Picture*](https://open-shading-language.readthedocs.io/en/main/bigpicture.html#shader-groups-layers-and-connections). |
+| OTL **market closures** (`market_signal`, `market_portfolio`) + host `register_extra_closures` / `otl_set_extra_closure_registrar` | **Done** — [OTL_MARKET_CLOSURES.md](./OTL_MARKET_CLOSURES.md), `src/otl_core/otl_market_closures.cpp`, `src/shaders/otl_market_closures.oslh`, `examples/otl_market_closure_demo.osl` |
 
 ---
 
@@ -26,6 +27,8 @@ This tracks [OTL_LAYERED_IO_ARCHITECTURE_PROMPT.md](./OTL_LAYERED_IO_ARCHITECTUR
 | `src/include/OTL/otl_alignment.h` | Alignment MVP |
 | `src/otl_core/otl_alignment.cpp` | Implementation |
 | `scripts/yfinance_to_otl_csv.py` | Retail OHLCV → OTL CSV |
+| `src/include/OTL/otl_market_closures.h` | Register market closures + optional host hook |
+| `src/shaders/otl_market_closures.oslh` | OSL `BUILTIN` declarations for strategy shaders |
 
 ---
 

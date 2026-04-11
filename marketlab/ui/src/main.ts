@@ -48,6 +48,7 @@ import {
   renderAnalyticsPanel,
   renderOutputSinkPanel,
   renderPortfolioPanel,
+  wealthChartSvg,
 } from "./hostNodePanels";
 import { renderShaderParamPanel } from "./shaderParamsPanel";
 import {
@@ -273,6 +274,10 @@ app.innerHTML = `
       </p>
       <div id="ml-signals-scroll" class="ml-signals-scroll ml-table-wrap" style="display:none">
         <table class="ml-table" id="ml-signals-table"></table>
+        <div id="ml-signals-equity-wrap" class="ml-signals-equity-wrap" style="display:none" aria-label="Equity from signals CSV">
+          <div id="ml-signals-equity-caption" class="ml-signals-equity-caption"></div>
+          <div id="ml-signals-equity-chart" class="ml-analytics-chart-wrap"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -361,6 +366,9 @@ const browserHint = document.querySelector<HTMLParagraphElement>("#ml-browser-hi
 const signalsEmpty = document.querySelector<HTMLParagraphElement>("#ml-signals-empty")!;
 const signalsScroll = document.querySelector<HTMLDivElement>("#ml-signals-scroll")!;
 const signalsTable = document.querySelector<HTMLTableElement>("#ml-signals-table")!;
+const signalsEquityWrap = document.querySelector<HTMLDivElement>("#ml-signals-equity-wrap")!;
+const signalsEquityCaption = document.querySelector<HTMLDivElement>("#ml-signals-equity-caption")!;
+const signalsEquityChart = document.querySelector<HTMLDivElement>("#ml-signals-equity-chart")!;
 const signalsMeta = document.querySelector<HTMLSpanElement>("#ml-signals-meta")!;
 const signalsRefresh = document.querySelector<HTMLButtonElement>("#ml-signals-refresh")!;
 const pickManifestBtn = document.querySelector<HTMLButtonElement>("#ml-pick-manifest")!;
@@ -1594,6 +1602,68 @@ function showSignalsPlaceholder(text: string): void {
   signalsScroll.style.display = "none";
   signalsMeta.textContent = "";
   signalsTable.innerHTML = "";
+  signalsEquityWrap.style.display = "none";
+  signalsEquityChart.innerHTML = "";
+  signalsEquityCaption.textContent = "";
+}
+
+/**
+ * Plot series for the signals preview: explicit equity columns, or wealth implied from
+ * per-period returns in `out_0` (same convention as analytics `return_column`).
+ */
+function equitySeriesFromSignalsPreview(
+  headers: string[],
+  rows: string[][],
+): { caption: string; values: number[] } | null {
+  const lower = headers.map((h) => h.trim().toLowerCase());
+  const col = (name: string): number => lower.indexOf(name);
+
+  const parseCol = (idx: number): number[] | null => {
+    if (idx < 0) return null;
+    const vals: number[] = [];
+    for (const r of rows) {
+      const cell = (r[idx] ?? "").trim().replace(/,/g, "");
+      const v = parseFloat(cell);
+      if (!Number.isFinite(v)) return null;
+      vals.push(v);
+    }
+    return vals.length >= 2 ? vals : null;
+  };
+
+  let idx = col("cum_pnl");
+  if (idx >= 0) {
+    const v = parseCol(idx);
+    if (v) return { caption: "Cumulative P&L (cum_pnl)", values: v };
+  }
+  idx = col("wealth");
+  if (idx >= 0) {
+    const v = parseCol(idx);
+    if (v) return { caption: "Wealth index", values: v };
+  }
+  idx = col("pnl");
+  if (idx >= 0) {
+    const per = parseCol(idx);
+    if (per) {
+      let s = 0;
+      const cum = per.map((x) => (s += x));
+      return { caption: "Cumulative P&L (∑ pnl)", values: cum };
+    }
+  }
+  // Match analyticsMetrics: wealth_t = ∏(1 + r_t) when out_0 holds simple returns.
+  idx = col("out_0");
+  if (idx >= 0) {
+    const per = parseCol(idx);
+    if (per && per.length >= 2 && per.every((x) => Number.isFinite(x) && Math.abs(x) < 5)) {
+      let w = 1;
+      const wealth: number[] = [];
+      for (const r of per) {
+        w *= 1 + r;
+        wealth.push(w);
+      }
+      return { caption: "Wealth index (from out_0 returns)", values: wealth };
+    }
+  }
+  return null;
 }
 
 function renderSignalsPreview(p: SignalsCsvPreview): void {
@@ -1630,6 +1700,17 @@ function renderSignalsPreview(p: SignalsCsvPreview): void {
   }
   signalsTable.appendChild(thead);
   signalsTable.appendChild(tbody);
+
+  const eq = equitySeriesFromSignalsPreview(p.headers, p.rows);
+  if (eq && eq.values.length >= 2) {
+    signalsEquityCaption.textContent = eq.caption;
+    signalsEquityChart.innerHTML = wealthChartSvg(eq.values, 320, 120);
+    signalsEquityWrap.style.display = "block";
+  } else {
+    signalsEquityWrap.style.display = "none";
+    signalsEquityChart.innerHTML = "";
+    signalsEquityCaption.textContent = "";
+  }
 }
 
 async function loadSignalsPreview(): Promise<void> {

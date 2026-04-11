@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Minimal HRP-style closure tree: signal leaves → hrp_node → portfolio_intent.
+//   oslc -I../src/shaders otl_hrp_closure_demo.osl -o otl_hrp_closure_demo.oso
+
+#include "stdosl.h"
+
+surface otl_hrp_closure_demo(output vector out = vector(0, 0, 0))
+{
+    closure color leaf_a = signal(0.5, vector(1, 0, 0));
+    closure color leaf_b = signal(0.5, vector(0, 1, 0));
+    closure color tree   = hrp_node(leaf_a, leaf_b, 0.5);
+    Ci                     = portfolio_intent(tree);
+    out                    = vector(0.25, 0.25, 0.5);
+}

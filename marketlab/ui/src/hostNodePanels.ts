@@ -184,7 +184,8 @@ function fmtNum(x: number): string {
   return x.toFixed(4);
 }
 
-function wealthChartSvg(wealth: number[], w: number, h: number): string {
+/** SVG polyline chart for cumulative equity / wealth series (shared by analytics + signals preview). */
+export function wealthChartSvg(wealth: number[], w: number, h: number): string {
   if (wealth.length < 2) {
     return `<svg width="${w}" height="${h}" class="ml-analytics-chart-svg" aria-hidden="true"><text x="8" y="${h / 2}" fill="var(--ml-text-dim)" font-size="10">Not enough points</text></svg>`;
   }

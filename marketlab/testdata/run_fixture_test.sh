@@ -36,6 +36,7 @@ echo "Using oslc:    $OSLC"
 echo "Using OTL_Core: $OTLC"
 
 "$OSLC" -I"$STDOSL_DIR" "$SCRIPT_DIR/minimal_shader.osl" -o "$SCRIPT_DIR/minimal_shader.oso"
+"$OSLC" -I"$STDOSL_DIR" "$SCRIPT_DIR/comprehensive_fixture.osl" -o "$SCRIPT_DIR/comprehensive_fixture.oso"
 
 OUT_CSV="${SCRIPT_DIR}/tmp_signals.csv"
 "$OTLC" --manifest "$SCRIPT_DIR/minimal_manifest.json" --output-signals "$OUT_CSV"

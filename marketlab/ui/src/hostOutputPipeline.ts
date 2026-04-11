@@ -68,6 +68,13 @@ export function runHostOutputPipeline(
   const warnings: string[] = [];
   texts.set("otl", otlCsvText);
 
+  // One CSV slice per OTL shader node id (layer_id) so analytics `source_node` can name e.g. `sh_spy`.
+  for (const n of m.nodes) {
+    if (n.family === "shader" && n.oslFile != null && n.oslFile.length > 0) {
+      texts.set(n.id, filterSignalsCsvByLayerIds(otlCsvText, [n.id]));
+    }
+  }
+
   const portfolios = m.nodes
     .filter((n) => isPortfolioNode(n))
     .sort((a, b) => orderIndex(m, a.id) - orderIndex(m, b.id));

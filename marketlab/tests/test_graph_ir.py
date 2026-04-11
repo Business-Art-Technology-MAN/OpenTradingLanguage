@@ -5,12 +5,13 @@ from pathlib import Path
 
 from marketlab.graph import (
     GraphDocument,
+    GraphEdge,
     GraphNode,
     compile_graph_to_manifest,
     manifest_to_graph,
 )
 from marketlab.graph.ir import graph_document_from_dict
-from marketlab.manifest import execution_manifest_from_dict
+from marketlab.manifest import ShaderLayerConnection, execution_manifest_from_dict
 
 
 def test_compile_and_roundtrip_graph():
@@ -106,6 +107,67 @@ def test_minimal_graph_json_file_matches_manifest_fixture():
     doc = graph_document_from_dict(json.loads(g_path.read_text(encoding="utf-8")))
     m_from_graph = compile_graph_to_manifest(doc)
     assert m_from_graph == m
+
+
+def test_stack_graph_compiles_layer_connection_and_roundtrips():
+    doc = GraphDocument(
+        graph_version="1",
+        strategy_name="minimal_stack_fixture",
+        version="1",
+        execution_order=["corn_data_feeder", "stk_a", "stk_b"],
+        nodes=[
+            GraphNode("corn_data_feeder", "feed", {"csv_path": "minimal_feed.csv"}),
+            GraphNode(
+                "stk_a",
+                "shader",
+                {
+                    "family": "shader",
+                    "node_type": "surface",
+                    "scope": "global",
+                    "osl_file": "otl_stack_a.osl",
+                },
+            ),
+            GraphNode(
+                "stk_b",
+                "shader",
+                {
+                    "family": "shader",
+                    "node_type": "surface",
+                    "scope": "global",
+                    "osl_file": "otl_stack_b.osl",
+                },
+            ),
+        ],
+        edges=[
+            GraphEdge(
+                from_node="stk_a",
+                from_port="out",
+                to_node="stk_b",
+                to_port="cin",
+            ),
+        ],
+    )
+    m = compile_graph_to_manifest(doc)
+    assert m.shader_layer_connections == [
+        ShaderLayerConnection(
+            from_layer_id="stk_a",
+            to_layer_id="stk_b",
+            from_socket="out",
+            to_socket="cin",
+        )
+    ]
+    back = manifest_to_graph(m)
+    assert back == doc
+
+
+def test_minimal_stack_manifest_json_roundtrip():
+    p = Path(__file__).resolve().parent.parent / "testdata" / "minimal_stack_manifest.json"
+    data = json.loads(p.read_text(encoding="utf-8"))
+    m = execution_manifest_from_dict(data)
+    assert m.shader_layer_connections == []
+    g = manifest_to_graph(m)
+    m2 = compile_graph_to_manifest(g)
+    assert m2 == m
 
 
 def test_registry_rejects_unknown_type():

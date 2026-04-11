@@ -1,0 +1,49 @@
+{
+  "strategy_name": "risk_parity_stack",
+  "version": "1",
+  "execution_order": [
+    "corn_data_feeder",
+    "rp_feed",
+    "rp_vol",
+    "rp_inv",
+    "rp_port"
+  ],
+  "nodes": [
+    {
+      "id": "rp_feed",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "otl_rp_01_feed.osl"
+    },
+    {
+      "id": "rp_vol",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "otl_rp_02_vol.osl"
+    },
+    {
+      "id": "rp_inv",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "otl_rp_03_invvol.osl"
+    },
+    {
+      "id": "rp_port",
+      "family": "shader",
+      "node_type": "surface",
+      "scope": "global",
+      "osl_file": "otl_rp_04_portfolio.osl",
+      "params": {
+        "closure_type": "risk_parity_portfolio"
+      }
+    }
+  ],
+  "data_sources": {
+    "corn_data_feeder": "../../marketlab/testdata/minimal_feed.csv"
+  },
+  "getattribute_bindings": [],
+  "probe_targets": []
+}

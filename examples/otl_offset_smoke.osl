@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Regression: getattribute("otl:offset", -1, v) returns previous tick feed vec3.
+// Compile: oslc -Isrc/shaders examples/otl_offset_smoke.osl -o examples/otl_offset_smoke.oso
+
+#include "stdosl.h"
+
+surface otl_offset_smoke(output vector out = vector(0, 0, 0))
+{
+    vector cur = vector(0, 0, 0);
+    getattribute("feed__output", cur);
+    vector prev = vector(0, 0, 0);
+    int ok = getattribute("otl:offset", -1, prev);
+    /* Host vec3 layout: if feed_unix_ts != 0 → (unix_ts, close, vol); else (close, vol, oi). */
+    float cur_close = cur[0];
+    float prev_close = ok ? prev[0] : 0.0;
+    out = vector(cur_close, prev_close, ok ? 1.0 : 0.0);
+}
